@@ -4,7 +4,7 @@ import { ShoppingBag, ArrowRight } from 'lucide-react';
 const StickyOrderButton = () => {
   const [isVisible, setIsVisible] = useState(false);
   const [hasScrolled, setHasScrolled] = useState(false);
-  const [delayTimeout, setDelayTimeout] = useState<NodeJS.Timeout | null>(null);
+  const [delayTimeout, setDelayTimeout] = useState<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const handleScroll = () => {
