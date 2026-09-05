@@ -69,7 +69,7 @@ const DecorationItem = ({
       aria-label={`Move ${decoration.kind === 'text' ? decoration.content : 'uploaded logo'}`}
       className={cn(
         'absolute touch-none select-none rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/80',
-        selected && 'ring-2 ring-white outline outline-1 outline-black/70',
+        selected && 'ring-1 ring-black outline outline-2 outline-white/80',
       )}
       style={{
         left: `${decoration.x}%`,
@@ -126,7 +126,7 @@ const DecorationItem = ({
         />
       )}
       {selected && (
-        <span className="pointer-events-none absolute -right-7 -top-7 flex h-6 w-6 items-center justify-center rounded-full bg-white text-black shadow-md">
+        <span className="pointer-events-none absolute -right-7 -top-7 flex h-6 w-6 items-center justify-center rounded-full bg-black text-white shadow-sm">
           <Move className="h-3.5 w-3.5" />
         </span>
       )}
@@ -160,11 +160,11 @@ const HoodiePreview = ({
 
   return (
     <div
-      className="relative mx-auto aspect-[4/5] w-full max-w-[570px] overflow-hidden rounded-[2rem] bg-[radial-gradient(circle_at_50%_38%,#ffffff_0%,#f2f3f5_48%,#e6e8eb_100%)] shadow-[0_24px_70px_rgba(15,23,42,0.12)]"
+      className="relative mx-auto aspect-[4/5] w-full max-w-[620px] overflow-hidden rounded-[1.25rem] border border-black/[0.06] bg-white shadow-[0_12px_36px_rgba(0,0,0,0.04)]"
       onClick={() => onSelect(null)}
     >
-      <div className="absolute left-5 top-5 z-30 rounded-full border border-black/10 bg-white/85 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-slate-600 backdrop-blur">
-        {view} view
+      <div className="absolute left-5 top-5 z-30 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#86868b]">
+        {view} / 01
       </div>
 
       <div className="pointer-events-none absolute inset-[6%] flex items-center justify-center">
@@ -193,11 +193,11 @@ const HoodiePreview = ({
 
       <div
         ref={zoneRef}
-        className="absolute z-20"
+        className="group absolute z-20"
         style={zone}
         aria-label={`${view} decoration area`}
       >
-        <div className="pointer-events-none absolute inset-0 rounded-xl border border-dashed border-white/0 transition-colors group-hover:border-white/40" />
+        <div className="pointer-events-none absolute inset-0 border border-dashed border-black/0 transition-colors group-hover:border-black/20" />
         {visibleDecorations.map((decoration) => (
           <DecorationItem
             key={decoration.id}
@@ -213,7 +213,7 @@ const HoodiePreview = ({
       </div>
 
       {visibleDecorations.length === 0 && (
-        <div className="pointer-events-none absolute bottom-7 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-black/10 bg-white/85 px-4 py-2 text-sm font-medium text-slate-600 backdrop-blur">
+        <div className="pointer-events-none absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-black/10 bg-white/90 px-4 py-2 text-[13px] text-[#767676] backdrop-blur">
           <RotateCcw className="h-4 w-4" />
           Add text or a logo to this side
         </div>
@@ -223,4 +223,3 @@ const HoodiePreview = ({
 };
 
 export default HoodiePreview;
-
