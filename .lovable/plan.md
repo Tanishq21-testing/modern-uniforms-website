@@ -1,7 +1,7 @@
-# Read-only production data inspection: 2026-09-06 Dubai calendar day
+# Read-only production data inspection: 2026-09-14 Dubai calendar day
 
 ## Goal
-Inspect the connected external Supabase database for rows created during `2026-09-05T20:00:00Z` to `2026-09-06T20:00:00Z` (the full 2026-09-06 Dubai calendar day).
+Inspect the connected external Supabase database for rows created during `2026-09-13T20:00:00Z` to `2026-09-14T20:00:00Z` (the full 2026-09-14 Dubai calendar day).
 
 ## Tables to check
 - `contact_page_leads`
