@@ -27,6 +27,7 @@ const School = lazy(() => import("./pages/School"));
 const Auth = lazy(() => import("./pages/Auth"));
 const Products = lazy(() => import("./pages/Products"));
 const DesignLab = lazy(() => import("./pages/DesignLab"));
+const DesignLabStandalone = lazy(() => import("./pages/DesignLabStandalone"));
 const GreenInitiative = lazy(() => import("./pages/GreenInitiative"));
 const ThankYou = lazy(() => import("./pages/ThankYou"));
 const SchoolLogin = lazy(() => import("./pages/SchoolLogin"));
@@ -181,6 +182,11 @@ const App = () => {
               <Route path="/design-lab" element={
                 <Suspense fallback={<PageLoader />}>
                   <DesignLab />
+                </Suspense>
+              } />
+              <Route path="/designlab" element={
+                <Suspense fallback={<PageLoader />}>
+                  <DesignLabStandalone />
                 </Suspense>
               } />
               <Route path="/green-initiative" element={

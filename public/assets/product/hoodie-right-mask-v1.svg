@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1312" height="1199" viewBox="0 0 1312 1199">
+  <!-- Red: body, blue: rib trim. The existing hood mask handles the hood; transparent pixels remain sleeves. -->
+  <path fill="#f00" d="M367 204c118-16 397-12 525 0 46 1 107 31 123 66-14 40-78 76-135 110-30 104-25 270-10 440 8 104-3 178-30 223H460c-15-64-22-151-22-253-3-140-17-270-23-390-5-75-20-144-48-196Z"/>
+  <path fill="#00f" d="M407 1013c118 9 292 9 498 0l20 54-26 78c-170 12-328 10-492 0l-27-66 27-66Z"/>
+  <path fill="#00f" d="M125 1007c45 0 93 1 144 5l9 60-38 84c-36 5-74 3-106-6l-29-85 20-58Z"/>
+  <path fill="#00f" d="M944 1007c59-3 123-2 183 2l34 57-39 91c-48 7-101 6-144-3l-40-83 6-64Z"/>
+</svg>

@@ -98,6 +98,7 @@ const Header = ({ scrollToConsultation }: HeaderProps) => {
             <Link to="/contact" className="text-gray-700 hover:text-brand-blue font-medium">Contact</Link>
             <Link to="/green-initiative" className="text-green-700 hover:text-green-600 font-medium">Green Initiative</Link>
             <Link to="/school" className="text-blue-700 hover:text-blue-600 font-medium">School</Link>
+            <Link to="/designlab" className="text-gray-700 hover:text-brand-blue font-medium">Design Lab</Link>
             
             {scrollToConsultation && (
               <Button 
@@ -122,6 +123,7 @@ const Header = ({ scrollToConsultation }: HeaderProps) => {
               <Link to="/contact" className="text-gray-700 hover:text-brand-blue font-medium text-xl" onClick={closeMenu}>Contact</Link>
               <Link to="/green-initiative" className="text-green-700 hover:text-green-600 font-medium text-xl" onClick={closeMenu}>Green Initiative</Link>
               <Link to="/school" className="text-blue-700 hover:text-blue-600 font-medium text-xl" onClick={closeMenu}>School</Link>
+              <Link to="/designlab" className="text-gray-700 hover:text-brand-blue font-medium text-xl" onClick={closeMenu}>Design Lab</Link>
               
               {scrollToConsultation && (
                 <Button 

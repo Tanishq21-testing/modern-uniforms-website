@@ -71,7 +71,7 @@ const Navbar = () => {
 
         {/* Desktop Menu - CENTERED */}
         <nav className="hidden md:flex items-center justify-center flex-1 mx-4">
-          <div className="flex items-center space-x-8 justify-center">
+          <div className="flex items-center space-x-4 lg:space-x-5 2xl:space-x-8 justify-center text-sm xl:text-base">
             <Link to="/" className="text-gray-700 hover:text-brand-red transition-colors">Home</Link>
             <Link to="/about-us" className="text-gray-700 hover:text-brand-blue transition-colors">About Us</Link>
             <Link to="/case-studies" className="text-gray-700 hover:text-brand-green transition-colors">Case Studies</Link>
@@ -79,6 +79,7 @@ const Navbar = () => {
             <Link to="/school" className="text-gray-700 hover:text-brand-red transition-colors">School</Link>
             <Link to="/green-initiative" className="text-green-700 hover:text-green-600 transition-colors">Green Initiative</Link>
             <Link to="/clients" className="text-gray-700 hover:text-brand-green transition-colors">Clients</Link>
+            <Link to="/designlab" className="text-gray-700 hover:text-brand-blue transition-colors">Design Lab</Link>
           </div>
         </nav>
         
@@ -179,6 +180,13 @@ const Navbar = () => {
                   onClick={() => setIsMobileMenuOpen(false)}
                 >
                   Clients
+                </Link>
+                <Link 
+                  to="/designlab"
+                  className="text-xl text-gray-700 hover:text-brand-blue transition-colors py-2"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                >
+                  Design Lab
                 </Link>
                 <Link 
                   to="/contact-us"
