@@ -19,7 +19,7 @@ const clamp = (value: number) => Math.min(94, Math.max(6, value));
 
 const fallbackImages: Record<string, string> = {
   black: images.Hoodiefrontblack,
-  lightgrey: images.Hoodiefrontlightgray,
+  lightgrey: images.Hoodiefrontlightgrey,
   red: images.Hoodiefrontred,
   blue: images.Hoodiefrontblue,
   orange: images.Hoodiefrontorange,
@@ -27,7 +27,7 @@ const fallbackImages: Record<string, string> = {
 
 const backImages: Record<string, string> = {
   black: images.Hoodiebackblack,
-  lightgrey: images.Hoodiebacklightgray,
+  lightgrey: images.Hoodiebacklightgrey,
   red: images.Hoodiebackred,
   blue: images.Hoodiebackblue,
   orange: images.Hoodiebackorange,
