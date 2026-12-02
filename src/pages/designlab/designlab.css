@@ -161,6 +161,8 @@
 @media (max-width:760px){
   .uc-designlab { overflow-x: clip; }
   .uc-designlab .app-shell { height: auto; min-height: 100vh; }
+  .uc-designlab .app-shell .workspace { height: auto; min-height: calc(100vh - 70px); }
+  .uc-designlab .app-shell .quote-panel { height: auto; overflow: visible; padding-bottom: 82px; }
   .uc-designlab .app-shell .topbar { grid-template-columns: auto minmax(0,1fr) auto; gap: 8px; padding: 0 10px; }
   .uc-designlab .app-shell .topbar .brand { position: static; transform: none; justify-self: center; min-width: 0; grid-column: 2; grid-row: 1; }
   .uc-designlab .app-shell .topbar .header-actions { grid-column: 3; grid-row: 1; }
@@ -171,3 +173,7 @@
 @media (max-width:380px){
   .uc-designlab .app-shell .topbar .brand b { font-size: 13px; }
 }
+
+/* Quantity stepper: let the number field shrink so the "+" button stays inside the price panel. */
+.uc-designlab .stepper { grid-template-columns: 42px minmax(0,1fr) 42px; }
+.uc-designlab .stepper input { min-width: 0; width: 100%; }
