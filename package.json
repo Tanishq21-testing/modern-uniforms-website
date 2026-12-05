@@ -50,6 +50,7 @@
     "framer-motion": "^12.6.3",
     "heic2any": "^0.0.4",
     "input-otp": "^1.2.4",
+    "jspdf": "^4.2.1",
     "lucide-react": "^0.462.0",
     "next-themes": "^0.3.0",
     "pdfjs-dist": "^6.5.438",

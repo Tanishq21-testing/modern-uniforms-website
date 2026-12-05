@@ -10,8 +10,10 @@
 - [x] Run build/type check and verify /designlab desktop + mobile
 
 ## Design Lab orders
-- [x] Order-submission function code with validation, pricing check, file checks, retry safety and emails (not deployed)
-- [ ] Orders table and private `design-orders` storage — blocked: must be created from the main project, not a draft
-- [ ] Deploy the order-submission function — blocked: not possible from a draft
-- [ ] Two-column checkout, customization CSV with Size, four-view PDF — blocked: waiting for the owner's answer (upload newer lab or build here) and which page
-- [ ] Connect checkout to the function with loading, success (order number) and retry states — blocked on the item above
+- [x] Order-submission function code with validation, pricing check, file checks, retry safety and emails
+- [x] `design_orders` table (service role only) and private `design-orders` storage bucket
+- [x] Checkout helper code: production PDF builder and order helpers in src/pages/designlab (not yet used by the page)
+- [ ] Deploy `submit-design-order` — stopped: credits ran out
+- [ ] Checkout form on /designlab (details, standard/customized choice, CSV with Size, four-view PDF, artwork, loading, order number, safe retry) wired to the function — stopped: credits ran out
+- [ ] Redirect /design-lab to /designlab — stopped: credits ran out
+- [ ] Tests: function unit tests, lint, build, invalid-payload call, privacy checks on table and bucket — stopped: credits ran out

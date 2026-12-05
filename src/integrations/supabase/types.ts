@@ -236,6 +236,79 @@ export type Database = {
         }
         Relationships: []
       }
+      design_orders: {
+        Row: {
+          artwork_paths: NonNullable<Json>
+          contact_email: string
+          created_at: string
+          csv_path: string | null
+          customization_row_count: number
+          delivery_area: string
+          design_config: NonNullable<Json>
+          id: string
+          notification_error: string | null
+          notification_status: string
+          order_number: string
+          pdf_path: string | null
+          phone: string
+          product_code: string
+          product_name: string
+          quantity: number
+          school_or_company_name: string
+          status: string
+          total_amount: number
+          unit_price: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          artwork_paths?: NonNullable<Json>
+          contact_email: string
+          created_at?: string
+          csv_path?: string | null
+          customization_row_count?: number
+          delivery_area: string
+          design_config?: NonNullable<Json>
+          id?: string
+          notification_error?: string | null
+          notification_status?: string
+          order_number: string
+          pdf_path?: string | null
+          phone: string
+          product_code: string
+          product_name: string
+          quantity: number
+          school_or_company_name: string
+          status?: string
+          total_amount: number
+          unit_price: number
+          updated_at?: string
+        }
+        Update: {
+          artwork_paths?: NonNullable<Json>
+          contact_email?: string
+          created_at?: string
+          csv_path?: string | null
+          customization_row_count?: number
+          delivery_area?: string
+          design_config?: NonNullable<Json>
+          id?: string
+          notification_error?: string | null
+          notification_status?: string
+          order_number?: string
+          pdf_path?: string | null
+          phone?: string
+          product_code?: string
+          product_name?: string
+          quantity?: number
+          school_or_company_name?: string
+          status?: string
+          total_amount?: number
+          unit_price?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       fairgreen_demo_orders: {
         Row: {
           created_at: string
