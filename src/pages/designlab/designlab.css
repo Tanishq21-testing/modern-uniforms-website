@@ -177,3 +177,41 @@
 /* Quantity stepper: let the number field shrink so the "+" button stays inside the price panel. */
 .uc-designlab .stepper { grid-template-columns: 42px minmax(0,1fr) 42px; }
 .uc-designlab .stepper input { min-width: 0; width: 100%; }
+/* Checkout */
+.uc-designlab .checkout-modal{width:min(520px,100%);max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;padding:32px}
+.uc-designlab .checkout-modal h2{font-size:26px}
+.uc-designlab .checkout-modal .order-summary{margin:16px 0}
+.uc-designlab .checkout-modal .modal-close:disabled{opacity:.3;cursor:not-allowed}
+.uc-designlab .checkout-fields{border:0;margin:0;padding:0;min-width:0;display:grid;gap:12px}
+.uc-designlab .checkout-fields>label{display:grid;gap:5px}
+.uc-designlab .checkout-fields>label>span, .uc-designlab .checkout-csv label>span{font-size:11px;font-weight:700;color:#21242c}
+.uc-designlab .checkout-fields>label>input{width:100%;min-height:44px;border:1px solid #d9e0e8;border-radius:10px;padding:0 12px;font-size:16px;font-family:inherit;color:#21242c;background:#fff}
+.uc-designlab .checkout-fields>label>input:focus-visible{outline:2px solid #53a8ea;outline-offset:1px}
+.uc-designlab .checkout-fields .has-error>input{border-color:#d92d2d}
+.uc-designlab .checkout-modal em{font-style:normal;font-size:12px;font-weight:600;color:#c62424}
+.uc-designlab .checkout-type{display:grid;gap:8px}
+.uc-designlab .checkout-type label{display:flex;gap:10px;align-items:flex-start;border:1px solid #d9e0e8;border-radius:10px;padding:12px;cursor:pointer}
+.uc-designlab .checkout-type label.active{border-color:#53a8ea;background:#edf7ff}
+.uc-designlab .checkout-type input{margin:3px 0 0;width:16px;height:16px;min-height:0;flex:none}
+.uc-designlab .checkout-type b{display:block;font-size:13px}
+.uc-designlab .checkout-type small{display:block;font-size:12px;color:#5d6673;line-height:1.4;margin-top:2px}
+.uc-designlab .checkout-csv{border:1px dashed #b9c4d1;border-radius:10px;padding:12px;display:grid;gap:8px}
+.uc-designlab .checkout-csv.has-error{border-color:#d92d2d}
+.uc-designlab .checkout-csv label{display:grid;gap:6px}
+.uc-designlab .checkout-csv input{font-size:13px;max-width:100%;min-height:0}
+.uc-designlab .checkout-csv p{margin:0;font-size:12px;color:#5d6673}
+.uc-designlab .checkout-csv p b{color:#2b7a3b}
+.uc-designlab .checkout-csv a{font-size:12px;font-weight:600;color:#1f76b8;text-decoration:underline}
+.uc-designlab .checkout-note{margin:14px 0 0;font-size:12px;line-height:1.5;color:#5d6673}
+.uc-designlab .checkout-problem{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:#fff0f0;color:#a81f1f;font-size:13px;font-weight:600;line-height:1.45}
+.uc-designlab .checkout-modal .modal-primary{margin-top:16px;min-height:48px}
+.uc-designlab .checkout-modal .modal-primary:disabled{opacity:.75;cursor:progress;transform:none}
+.uc-designlab .checkout-modal form>small{display:block;margin-top:12px;text-align:center;color:#6b7480;font-size:11px}
+.uc-designlab .checkout-spinner{width:14px;height:14px;border:2px solid #fff6;border-top-color:#fff;border-radius:50%;animation:ucdl-spin .7s linear infinite}
+@keyframes ucdl-spin{to{transform:rotate(360deg)}}
+.uc-designlab .checkout-done p{color:#5d6673;font-size:13px;line-height:1.55;margin:8px 0}
+.uc-designlab .checkout-done .order-number{display:block;font-size:26px;letter-spacing:.04em;color:#21242c;padding:12px;border-radius:10px;background:#edf7ff;text-align:center;user-select:all}
+.uc-designlab .ucdl-capture{position:fixed;left:-20000px;top:0;width:640px;pointer-events:none;opacity:0}
+.uc-designlab .ucdl-capture-cell{position:relative;width:640px;height:700px;overflow:hidden}
+.uc-designlab .ucdl-capture .jacket-wrap{position:relative;left:auto;top:auto;transform:none;transition:none;width:640px;max-width:none;height:700px}
+@media (max-width:760px){.uc-designlab .checkout-modal{padding:24px 18px}.uc-designlab .checkout-modal h2{font-size:22px}}

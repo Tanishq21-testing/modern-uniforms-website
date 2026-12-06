@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { useEffect, lazy, Suspense } from "react";
 import { images } from "@/assets/images";
@@ -26,7 +26,12 @@ const Clients = lazy(() => import("./pages/Clients"));
 const School = lazy(() => import("./pages/School"));
 const Auth = lazy(() => import("./pages/Auth"));
 const Products = lazy(() => import("./pages/Products"));
-const DesignLab = lazy(() => import("./pages/DesignLab"));
+
+// Older links to /design-lab land on the current Design Lab, keeping their query string.
+const LegacyDesignLabRedirect = () => {
+  const location = useLocation();
+  return <Navigate to={{ pathname: "/designlab", search: location.search, hash: location.hash }} replace />;
+};
 const DesignLabStandalone = lazy(() => import("./pages/DesignLabStandalone"));
 const GreenInitiative = lazy(() => import("./pages/GreenInitiative"));
 const ThankYou = lazy(() => import("./pages/ThankYou"));
@@ -179,11 +184,7 @@ const App = () => {
                   <Products />
                 </Suspense>
               } />
-              <Route path="/design-lab" element={
-                <Suspense fallback={<PageLoader />}>
-                  <DesignLab />
-                </Suspense>
-              } />
+              <Route path="/design-lab" element={<LegacyDesignLabRedirect />} />
               <Route path="/designlab" element={
                 <Suspense fallback={<PageLoader />}>
                   <DesignLabStandalone />
