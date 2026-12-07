@@ -35,9 +35,9 @@ export function computeUnitPrice(product: ProductKey, decorations: DecorationLik
 }
 
 // deno-lint-ignore no-control-regex
-const CONTROL_CHARS = /[\u0000-\u001F\u007F]/g;
+const CONTROL_CHARS = /[\u0000-\u001F\u007F]/g; // eslint-disable-line no-control-regex
 // deno-lint-ignore no-control-regex
-const CONTROL_CHARS_KEEP_NEWLINES = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+const CONTROL_CHARS_KEEP_NEWLINES = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g; // eslint-disable-line no-control-regex
 
 export function cleanText(input: string): string {
   return input.normalize("NFKC").replace(CONTROL_CHARS, " ").replace(/\s+/g, " ").trim();

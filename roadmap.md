@@ -16,5 +16,9 @@
 - [x] Deploy `submit-design-order` (invalid-payload and CORS calls verified)
 - [x] Redirect /design-lab to /designlab keeping the query string (verified in browser)
 - [x] Function tests (10 passed), privacy checks on table and bucket
-- [ ] Checkout form on /designlab is built and wired, build OK — browser run-through (validation, CSV Size, PDF, retry with same id, success, mobile) not finished: credits ran out. Script ready at /tmp/browser/checkout/check.py (may need recreating)
-- [ ] Run project lint (`eslint .`) — not run: credits ran out
+- [x] Checkout form on /designlab: browser run-through with the order request intercepted, desktop 1280x1800 and mobile 390x844 — 20 passed, 0 failed (validation, CSV Size rule, row count, four-view PDF + CSV + artwork sent, loading state, retry with same id, success, no overflow)
+- [x] Fixed: "Please check the highlighted details" stayed on screen after the details were corrected
+- [x] Project lint: order/Design Lab files clean (2 errors fixed); 29 errors + 15 warnings remain in older, unrelated files
+- [x] Production build passes; function tests 10 passed; live function invalid-data and CORS checks pass; table and bucket private and empty
+- [ ] Owner decision: how long staff file links in the order email should last (currently 7 days)
+- [ ] Not published — waiting for the owner's go-ahead

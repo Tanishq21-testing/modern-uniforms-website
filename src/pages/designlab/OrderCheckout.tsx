@@ -91,6 +91,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
   const setField = (key: keyof CustomerDetails, value: string) => {
     setDetails((current) => ({ ...current, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined }));
+    setProblem(null);
   };
 
   const chooseCsv = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -111,6 +112,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
       }
       setCsv({ file, text, rows: check.rowCount });
       setCsvError(null);
+      setProblem(null);
     } catch {
       setCsvError('This file could not be read. Please choose it again.');
     }
@@ -255,7 +257,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
               ))}
               <div className="checkout-type" role="radiogroup" aria-label="Order type">
                 <label className={orderType === 'standard' ? 'active' : ''}>
-                  <input type="radio" name="order-type" checked={orderType === 'standard'} onChange={() => { setOrderType('standard'); setCsvError(null); }} />
+                  <input type="radio" name="order-type" checked={orderType === 'standard'} onChange={() => { setOrderType('standard'); setCsvError(null); setProblem(null); }} />
                   <span><b>Standard design</b><small>Every piece is made exactly as designed. We confirm sizes with you.</small></span>
                 </label>
                 <label className={orderType === 'customized' ? 'active' : ''}>
