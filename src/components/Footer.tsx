@@ -65,19 +65,24 @@ const Footer = () => {
           </div>
         </div>
         
-        <div className="border-t border-gray-800 pt-6 flex flex-col md:flex-row justify-between items-center">
-          <div className="text-gray-400 text-sm mb-4 md:mb-0 text-center md:text-left">
-            <p>&copy; {new Date().getFullYear()} UniformConnect. All Rights Reserved.</p>
-            <p className="text-xs mt-1">A division of Beauty Fashion House Embroidery and Tailoring</p>
+        <div className="border-t border-gray-800 pt-6 space-y-4">
+          <p className="text-gray-300 text-sm text-center md:text-left">
+            UniformConnect is owned and operated by Beauty Fashion House, registered in Dubai, United Arab Emirates.
+          </p>
+
+          <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+            <p className="text-gray-400 text-sm text-center md:text-left">
+              &copy; 2026 Beauty Fashion House. All rights reserved.
+            </p>
+            
+            <button 
+              onClick={scrollToTop}
+              className="bg-gray-800 hover:bg-gray-700 p-3 rounded-full transition-colors"
+              aria-label="Scroll to top"
+            >
+              <ArrowUp size={20} />
+            </button>
           </div>
-          
-          <button 
-            onClick={scrollToTop}
-            className="bg-gray-800 hover:bg-gray-700 p-3 rounded-full transition-colors"
-            aria-label="Scroll to top"
-          >
-            <ArrowUp size={20} />
-          </button>
         </div>
       </div>
     </footer>

@@ -164,21 +164,27 @@ const PageFooter = ({ backgroundColor = 'default' }: PageFooterProps) => {
         </div>
 
         {/* Bottom Section */}
-        <div className="flex flex-col sm:flex-row justify-between items-center space-y-4 sm:space-y-0">
-          <div className="text-sm text-gray-400">
-            © {new Date().getFullYear()} UniformConnect. All rights reserved.
-          </div>
-          
-          <div className="flex items-center space-x-6 text-sm text-gray-400">
-            <a href="/privacy" className="hover:text-white transition-colors">Privacy Policy</a>
-            <div className="w-px h-4 bg-gray-600"></div>
-            <a href="/terms" className="hover:text-white transition-colors">Terms of Service</a>
-            <div className="w-px h-4 bg-gray-600"></div>
-            <span className="flex items-center space-x-1">
-              <span>Made in</span>
-              <span className="text-red-500">♥</span>
-              <span>UAE</span>
-            </span>
+        <div className="space-y-4">
+          <p className="text-sm text-gray-300 text-center sm:text-left">
+            UniformConnect is owned and operated by Beauty Fashion House, registered in Dubai, United Arab Emirates.
+          </p>
+
+          <div className="flex flex-col sm:flex-row justify-between items-center space-y-4 sm:space-y-0">
+            <div className="text-sm text-gray-400">
+              © 2026 Beauty Fashion House. All rights reserved.
+            </div>
+            
+            <div className="flex items-center space-x-6 text-sm text-gray-400">
+              <a href="/privacy" className="hover:text-white transition-colors">Privacy Policy</a>
+              <div className="w-px h-4 bg-gray-600"></div>
+              <a href="/terms" className="hover:text-white transition-colors">Terms of Service</a>
+              <div className="w-px h-4 bg-gray-600"></div>
+              <span className="flex items-center space-x-1">
+                <span>Made in</span>
+                <span className="text-red-500">♥</span>
+                <span>UAE</span>
+              </span>
+            </div>
           </div>
         </div>
       </div>

@@ -36,6 +36,9 @@ const AboutUs = () => {
                 <h2 className="text-3xl font-bold mb-6">A Family Legacy of <span className="text-brand-blue">Excellence</span></h2>
                 <div className="w-20 h-1 bg-brand-red mb-6"></div>
                 <div className="space-y-4 text-gray-600">
+                  <p className="font-medium text-gray-700">
+                    UniformConnect is the dedicated uniforms and customized apparel division of Beauty Fashion House, providing tailored apparel solutions for schools, universities, corporate organizations and businesses across the UAE.
+                  </p>
                   <p>
                     UniformConnect is a family owned business that has been established in the UAE for over 50 years. We specialize in providing custom made uniforms for some of the largest corporates in the UAE.
                   </p>
