@@ -5,7 +5,7 @@ Public endpoint for Design Lab orders. It accepts `multipart/form-data`:
 | Field | Required | Notes |
 |---|---|---|
 | `payload` | yes | JSON: `submission_id` (UUID, reused on every retry of one checkout), `customer` (`school_or_company_name`, `contact_email`, `phone`, `delivery_area`), `product` (`hoodie` or `varsity`), `quantity`, `unit_price`, `total_amount`, `design_config` |
-| `pdf` | no | Four-view production PDF, up to 20 MB |
+| `pdf` | yes | Production PDF showing exactly Front, Left, Right and Back, up to 20 MB; an order without it is rejected |
 | `csv` | no | Customization sheet with a `Size` column, up to 1 MB and 5000 rows |
 | `artwork` | no | Up to 10 files (JPG, PNG, HEIC, PDF), 15 MB each |
 
@@ -13,7 +13,7 @@ Files are stored at `design-orders/<order id>/…`. The order row is saved befor
 
 ## Backend it needs (create from the main project, not from a draft)
 
-Not created yet. The function fails with a retryable error until both exist.
+Both already exist in the connected project.
 
 1. A **private** storage bucket named `design-orders` with no policies on `storage.objects` for it, so only the service role can read, write or list.
 2. This table:
@@ -52,3 +52,7 @@ create index design_orders_status_idx on public.design_orders (status);
 create index design_orders_contact_email_idx on public.design_orders (contact_email);
 create index design_orders_notification_status_idx on public.design_orders (notification_status) where notification_status <> 'sent';
 ```
+
+## Email
+
+Order emails are sent from the verified `uniformconnectuae.com` domain. `RESEND_FROM_EMAIL` is used only when it is an address on that domain; otherwise `no-reply@uniformconnectuae.com` is used.

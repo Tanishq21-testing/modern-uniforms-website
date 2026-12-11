@@ -17,9 +17,9 @@ import {
   validateOrderPayload,
   validatePdf,
 } from "./validation.ts";
+import { ADMIN_RECIPIENTS, sendEmail } from "./email.ts";
 
 const BUCKET = "design-orders";
-const ADMIN_RECIPIENTS = ["premparsram@gmail.com", "info@uniformconnectuae.com"];
 const SIGNED_LINK_SECONDS = 60 * 60 * 24 * 7;
 const MAX_REQUEST_BYTES = MAX_CSV_BYTES + MAX_PDF_BYTES + MAX_ARTWORK_FILES * MAX_ARTWORK_BYTES + 1024 * 1024;
 const PENDING_GRACE_MS = 2 * 60 * 1000;
@@ -82,30 +82,6 @@ const orderResponse = (row: OrderRow, duplicate: boolean) =>
     notification_status: row.notification_status,
     message: notificationMessage(row.notification_status),
   });
-
-async function sendEmail(args: { to: string[]; subject: string; html: string; replyTo?: string }): Promise<string | null> {
-  const apiKey = Deno.env.get("RESEND_API_KEY");
-  if (!apiKey) return "RESEND_API_KEY is not configured";
-  const fromEmail = Deno.env.get("RESEND_FROM_EMAIL") || "no-reply@uniformconnectuae.com";
-  const fromName = Deno.env.get("RESEND_FROM_NAME") || "UniformConnect";
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: `${fromName} <${fromEmail}>`,
-        to: args.to,
-        subject: args.subject,
-        html: args.html,
-        ...(args.replyTo ? { reply_to: [args.replyTo] } : {}),
-      }),
-    });
-    if (res.ok) return null;
-    return `Resend ${res.status}: ${(await res.text()).slice(0, 300)}`;
-  } catch (err) {
-    return `Resend request failed: ${err instanceof Error ? err.message : String(err)}`;
-  }
-}
 
 const rowHtml = (label: string, value: string) =>
   `<tr><td style="padding:8px;border:1px solid #ddd;font-weight:bold;">${escapeHtml(label)}</td><td style="padding:8px;border:1px solid #ddd;">${value}</td></tr>`;
@@ -247,7 +223,6 @@ Deno.serve(async (req) => {
     // Validate every file before anything is stored.
     const uploads: { path: string; bytes: Uint8Array; contentType: string }[] = [];
     let csvPath: string | null = null;
-    let pdfPath: string | null = null;
     let rowCount = 0;
     const artworkPaths: string[] = [];
 
@@ -260,13 +235,13 @@ Deno.serve(async (req) => {
       uploads.push({ path: csvPath, bytes: res.value.bytes, contentType: "text/csv; charset=utf-8" });
     }
 
+    // Every order must arrive with its production PDF; an order without one is never saved.
     const pdf = await fileBytes(form.get("pdf"));
-    if (pdf) {
-      const res = validatePdf(pdf.bytes);
-      if (!res.ok) return invalid(res.errors);
-      pdfPath = `${orderId}/production.pdf`;
-      uploads.push({ path: pdfPath, bytes: pdf.bytes, contentType: "application/pdf" });
-    }
+    if (!pdf) return invalid({ pdf: "The production PDF is missing. Please try again." });
+    const pdfCheck = validatePdf(pdf.bytes);
+    if (!pdfCheck.ok) return invalid(pdfCheck.errors);
+    const pdfPath = `${orderId}/production.pdf`;
+    uploads.push({ path: pdfPath, bytes: pdf.bytes, contentType: "application/pdf" });
 
     const artworkEntries = form.getAll("artwork");
     if (artworkEntries.length > MAX_ARTWORK_FILES) return invalid({ artwork: `You can attach at most ${MAX_ARTWORK_FILES} artwork files.` });

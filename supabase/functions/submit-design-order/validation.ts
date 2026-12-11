@@ -185,10 +185,20 @@ export function safeFileName(name: string, fallback = "file"): string {
   return cleaned || fallback;
 }
 
+/** The four garment views every production PDF must show, by the labels printed on the sheet. */
+export const PDF_VIEW_LABELS = ["FRONT", "LEFT", "RIGHT", "BACK"];
+
+/** The production sheet must be a complete PDF showing exactly the front, left, right and back views. */
 export function validatePdf(bytes: Uint8Array): ValidationResult<true> {
   if (bytes.length === 0) return { ok: false, errors: { pdf: "The production PDF is empty" } };
   if (bytes.length > MAX_PDF_BYTES) return { ok: false, errors: { pdf: "The production PDF must be under 20 MB" } };
   if (sniffFileType(bytes) !== "pdf") return { ok: false, errors: { pdf: "The production file is not a PDF" } };
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  const incomplete = { ok: false as const, errors: { pdf: "The production PDF is incomplete. Please try again." } };
+  if (!text.trimEnd().endsWith("%%EOF")) return incomplete;
+  if (!PDF_VIEW_LABELS.every((label) => text.includes(`(${label})`))) return incomplete;
+  if (text.includes("(DETAILS)") || !/\/Subtype\s*\/Image/.test(text)) return incomplete;
   return { ok: true, value: true };
 }
 

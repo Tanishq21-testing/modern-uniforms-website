@@ -176,6 +176,8 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     try {
       if (!stage.current) throw new Error('No garment preview');
       const views = await captureGarmentViews(stage.current);
+      // The production sheet must show exactly Front, Left, Right and Back, or nothing is sent.
+      if (views.length !== CAPTURE_VIEWS.length || views.some((view, i) => view.label !== CAPTURE_VIEWS[i].label)) throw new Error('A garment view is missing');
       pdf = await buildProductionPdf(views, 'UniformConnect Design Lab order', [
         `Customer: ${customer.school_or_company_name}`,
         `Contact: ${customer.contact_email} / ${customer.phone}`,

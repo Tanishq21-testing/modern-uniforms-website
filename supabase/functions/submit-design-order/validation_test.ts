@@ -66,8 +66,19 @@ Deno.test("customization CSV needs a Size column and counts rows", () => {
   assert(!validateCsv(new Uint8Array([0xff, 0xfe, 0x00])).ok);
 });
 
+const fakeSheet = (labels: string[], complete = true) =>
+  enc(`%PDF-1.3\n${labels.map((l) => `(${l}) Tj\n<< /Type /XObject /Subtype /Image >>`).join("\n")}\n${complete ? "%%EOF\n" : ""}`);
+
+Deno.test("the production PDF must be complete and show exactly front, left, right and back", () => {
+  assert(!validatePdf(new Uint8Array()).ok);
+  assert(!validatePdf(enc("%PDF-1.7 rest")).ok);
+  assert(!validatePdf(fakeSheet(["FRONT", "LEFT", "RIGHT", "BACK"], false)).ok);
+  assert(!validatePdf(fakeSheet(["FRONT", "LEFT", "BACK"])).ok);
+  assert(!validatePdf(fakeSheet(["FRONT", "LEFT", "RIGHT", "BACK", "DETAILS"])).ok);
+});
+
 Deno.test("files are checked by content, not by name", () => {
-  assert(validatePdf(enc("%PDF-1.7 rest")).ok);
+  assert(validatePdf(fakeSheet(["FRONT", "LEFT", "RIGHT", "BACK"])).ok);
   assert(!validatePdf(enc("<html>")).ok);
   assert(validateArtwork(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])).ok);
   assert(!validateArtwork(enc("MZ executable")).ok);

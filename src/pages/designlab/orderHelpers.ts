@@ -166,10 +166,10 @@ export type OrderResult =
 const RETRY_MESSAGE = "We could not reach the order desk. Your details are still here — please try again.";
 
 /** Sends the order. Safe to call again with the same payload: the submission id prevents duplicates. */
-export async function sendDesignOrder(payload: OrderPayload, files: { pdf: Blob | null; csv: File | null; artwork: File[] }): Promise<OrderResult> {
+export async function sendDesignOrder(payload: OrderPayload, files: { pdf: Blob; csv: File | null; artwork: File[] }): Promise<OrderResult> {
   const form = new FormData();
   form.append("payload", JSON.stringify(payload));
-  if (files.pdf) form.append("pdf", files.pdf, "production.pdf");
+  form.append("pdf", files.pdf, "production.pdf");
   if (files.csv) form.append("csv", files.csv, "customization.csv");
   files.artwork.forEach((file) => form.append("artwork", file, file.name));
 

@@ -22,3 +22,11 @@
 - [x] Production build passes; function tests 10 passed; live function invalid-data and CORS checks pass; table and bucket private and empty
 - [ ] Owner decision: how long staff file links in the order email should last (currently 7 days)
 - [ ] Not published — waiting for the owner's go-ahead
+
+## Design Lab order fixes (11 Dec 2026)
+- [x] Cause found: order emails were rejected because the configured sender was a gmail.com address; the PDFs of both test orders were saved correctly in private storage
+- [x] Emails now always sent from the verified uniformconnectuae.com address; tests with a stand-in mail provider (4 passed)
+- [x] Orders without a complete Front/Left/Right/Back production PDF are rejected (function tests 15 passed; mocked browser checkout 4 checks passed)
+- [x] Order function redeployed with these fixes
+- [ ] Optional, owner: change the `RESEND_FROM_EMAIL` secret to an @uniformconnectuae.com address (it is ignored while it is a gmail.com address)
+- [ ] The two existing test orders never got their emails; not re-sent (waiting for the owner's decision)
