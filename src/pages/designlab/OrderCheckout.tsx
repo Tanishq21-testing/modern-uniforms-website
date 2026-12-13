@@ -26,7 +26,7 @@ const CAPTURE_VIEWS: { id: CaptureView; label: string }[] = [
 ];
 
 type DecorationLike = { id: string; kind: string; value: string; name: string };
-type DesignLike = { product: 'hoodie' | 'varsity'; quantity: number; decorations: DecorationLike[] };
+type DesignLike = { product: 'hoodie' | 'varsity' | 'tshirt' | 'sweater'; quantity: number; decorations: DecorationLike[] };
 
 type Props = {
   design: DesignLike;
@@ -156,7 +156,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     const designConfig = {
       ...design,
       order_type: customized ? 'customized' : 'standard',
-      decorations: design.decorations.map((d) => (d.kind === 'upload' ? { ...d, value: `artwork file ${++uploadIndex}` } : d)),
+      decorations: design.decorations.map((d) => (d.kind === 'upload' ? { ...d, value: `artwork file ${++uploadIndex}`, uploadAlternate: undefined } : d)),
     };
     const order = {
       customer,
