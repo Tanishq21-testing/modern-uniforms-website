@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { computeUnitPrice, generateOrderNumber, sanitizeJson, validateArtwork, validateCsv, validateOrderPayload, validatePdf } from "./validation.ts";
+import { computeUnitPrice, generateOrderNumber, type ProductKey, sanitizeJson, validateArtwork, validateCsv, validateOrderPayload, validatePdf } from "./validation.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const payload = (over: Record<string, unknown> = {}) => ({
@@ -31,9 +31,47 @@ Deno.test("each additional artwork pair adds AED 15; plain text is free", () => 
   assertEquals(computeUnitPrice("hoodie", [{ kind: "text" }, { kind: "text" }, { kind: "text" }]), 120);
 });
 
-Deno.test("inside-lining print adds AED 20", () => {
-  assertEquals(computeUnitPrice("varsity", [{ kind: "text", placement: "inside-lining" }]), 195);
-});
+const expectedProducts: { product: ProductKey; code: string; name: string; price: number }[] = [
+  { product: "hoodie", code: "H2001", name: "Heavyweight Pullover Hoodie", price: 120 },
+  { product: "varsity", code: "R1043", name: "Faux Leather Letterman Jacket", price: 175 },
+  { product: "tshirt", code: "T1001", name: "Premium Custom Crewneck T-Shirt", price: 75 },
+  { product: "sweater", code: "S2001", name: "Premium Crewneck Sweater", price: 95 },
+];
+
+for (const { product, code, name, price } of expectedProducts) {
+  Deno.test(`${product} contract accepts its code, name, price and MOQ 25`, () => {
+    const order = validateOrderPayload(payload({ product, unit_price: price, total_amount: price * 25, design_config: { product, decorations: [] } }));
+    assert(order.ok);
+    assertEquals(order.value.product_code, code);
+    assertEquals(order.value.product_name, name);
+    assertEquals(order.value.unit_price, price);
+    assertEquals(order.value.total_amount, price * 25);
+    const low = validateOrderPayload(payload({ product, quantity: 24, unit_price: price, total_amount: price * 24, design_config: { product, decorations: [] } }));
+    assert(!low.ok);
+    assert("quantity" in low.errors);
+  });
+
+  Deno.test(`${product} initials share artwork pair thresholds 0 through 6`, () => {
+    const surcharges = [0, 0, 0, 15, 15, 30, 30];
+    for (const [count, surcharge] of surcharges.entries()) {
+      const decorations = Array.from({ length: count }, () => ({ kind: "initials" }));
+      assertEquals(computeUnitPrice(product, decorations), price + surcharge);
+      assert(validateOrderPayload(payload({ product, unit_price: price + surcharge, total_amount: (price + surcharge) * 25, design_config: { product, decorations } })).ok);
+    }
+    assertEquals(computeUnitPrice(product, [{ kind: "art" }, { kind: "upload" }, { kind: "name-number" }, { kind: "initials" }, { kind: "text" }]), price + 15);
+    const underpriced = validateOrderPayload(payload({ product, unit_price: price, total_amount: price * 25, design_config: { product, decorations: Array.from({ length: 3 }, () => ({ kind: "initials" })) } }));
+    assert(!underpriced.ok);
+    assert("pricing" in underpriced.errors);
+  });
+
+  Deno.test(`${product} lining applicability and single AED 20 charge`, () => {
+    const expected = price + (product === "hoodie" || product === "varsity" ? 20 : 0);
+    const decorations = [{ kind: "text", placement: "inside-lining" }, { kind: "initials", placement: "inside-lining" }];
+    assertEquals(computeUnitPrice(product, []), price);
+    assertEquals(computeUnitPrice(product, decorations), expected);
+    assert(validateOrderPayload(payload({ product, unit_price: expected, total_amount: expected * 25, design_config: { product, decorations } })).ok);
+  });
+}
 
 Deno.test("a client price that differs from the server price is rejected", () => {
   const cheap = validateOrderPayload(payload({ unit_price: 1, total_amount: 25 }));
@@ -42,8 +80,9 @@ Deno.test("a client price that differs from the server price is rejected", () =>
 });
 
 Deno.test("unknown products and bad customer fields are rejected", () => {
-  const bad = validateOrderPayload(payload({ product: "tshirt" }));
+  const bad = validateOrderPayload(payload({ product: "unknown" }));
   assert(!bad.ok);
+  assert("product" in bad.errors);
   const badEmail = validateOrderPayload(payload({ customer: { school_or_company_name: "A School", contact_email: "nope", phone: "abc", delivery_area: "" } }));
   assert(!badEmail.ok);
   assert("customer.contact_email" in badEmail.errors && "customer.phone" in badEmail.errors && "customer.delivery_area" in badEmail.errors);

@@ -19,18 +19,20 @@ export const MAX_DECORATIONS = 40;
 export const PRODUCTS = {
   hoodie: { code: "H2001", name: "Heavyweight Pullover Hoodie", basePrice: 120 },
   varsity: { code: "R1043", name: "Faux Leather Letterman Jacket", basePrice: 175 },
+  tshirt: { code: "T1001", name: "Premium Custom Crewneck T-Shirt", basePrice: 75 },
+  sweater: { code: "S2001", name: "Premium Crewneck Sweater", basePrice: 95 },
 } as const;
 export type ProductKey = keyof typeof PRODUCTS;
 
-const BILLABLE_KINDS = new Set(["art", "upload", "name-number"]);
+const BILLABLE_KINDS = new Set(["art", "upload", "name-number", "initials"]);
 
 type DecorationLike = { kind?: unknown; placement?: unknown } | null | undefined;
 
-/** Price per piece: base + AED 15 for each artwork pair after the first + AED 20 for inside-lining print. */
+/** First two billable items included; each additional pair is AED 15. Hoodie/varsity lining is AED 20. */
 export function computeUnitPrice(product: ProductKey, decorations: DecorationLike[]): number {
   const billable = decorations.filter((d) => typeof d?.kind === "string" && BILLABLE_KINDS.has(d.kind)).length;
   const surcharge = Math.max(0, Math.ceil(billable / 2) - 1) * ARTWORK_PAIR_SURCHARGE;
-  const lining = decorations.some((d) => d?.placement === "inside-lining") ? LINING_UPCHARGE : 0;
+  const lining = (product === "hoodie" || product === "varsity") && decorations.some((d) => d?.placement === "inside-lining") ? LINING_UPCHARGE : 0;
   return PRODUCTS[product].basePrice + surcharge + lining;
 }
 
@@ -92,7 +94,7 @@ const PayloadSchema = z.object({
     ),
     delivery_area: text("Delivery area", 2, 150),
   }),
-  product: z.enum(["hoodie", "varsity"], { errorMap: () => ({ message: "Unknown product" }) }),
+  product: z.enum(["hoodie", "varsity", "tshirt", "sweater"], { errorMap: () => ({ message: "Unknown product" }) }),
   quantity: z.number({ invalid_type_error: "Quantity must be a number" }).int("Quantity must be a whole number")
     .min(MIN_QUANTITY, `Minimum order is ${MIN_QUANTITY} pieces`).max(MAX_QUANTITY, "Quantity is too large"),
   unit_price: z.number().finite().nonnegative(),
