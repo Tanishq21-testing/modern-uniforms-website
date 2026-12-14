@@ -10,7 +10,6 @@ const MAX_ARTWORK_BYTES = 15 * 1024 * 1024;
 const MAX_ORIGINALS_TOTAL_BYTES = 40 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 120_000;
 
-export const CSV_TEMPLATE = "Size,Name,Number\r\nM,AHMED,27\r\nL,SARA,10\r\n";
 
 export type CsvCheck = { ok: true; rowCount: number } | { ok: false; message: string };
 

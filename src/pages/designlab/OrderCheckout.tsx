@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, ReactNode } from 'react';
 import { buildProductionPdf, captureGarmentViews } from './productionPdf';
 import {
-  CSV_TEMPLATE,
   MAX_ARTWORK_FILES,
   MIN_ORDER_QUANTITY,
   checkCustomer,
@@ -58,7 +57,7 @@ const SERVER_FIELDS: Record<string, keyof CustomerDetails> = {
   'customer.delivery_area': 'area',
 };
 
-const TEMPLATE_HREF = `data:text/csv;charset=utf-8,${encodeURIComponent(CSV_TEMPLATE)}`;
+const TEMPLATE_HREF = '/templates/uniform-customization-template.csv';
 
 export default function OrderCheckout({ design, productCode, productName, unitPrice, total, originals, renderView, onClose }: Props) {
   const [details, setDetails] = useState<CustomerDetails>({ school: '', email: '', phone: '', area: '' });
@@ -276,7 +275,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
                   <p id="ucdl-csv-status">
                     {csvError ? <em>{csvError}</em> : csv ? <b>{csv.file.name} — {csv.rows} {csv.rows === 1 ? 'row' : 'rows'} ready</b> : 'No file chosen yet.'}
                   </p>
-                  <a href={TEMPLATE_HREF} download="uniformconnect-customization-template.csv">Download a CSV template</a>
+                  <a href={TEMPLATE_HREF} download="uniform-customization-template.csv">Download a CSV template</a>
                 </div>
               )}
             </fieldset>

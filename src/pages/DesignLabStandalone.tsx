@@ -4,7 +4,7 @@ import "./designlab/designlab.css";
 
 const FONT_LINK_ID = "uc-designlab-fonts";
 const FONT_HREF =
-  "https://fonts.googleapis.com/css2?family=Anton&family=Bree+Serif&family=Graduate&family=Lobster&family=Oswald:wght@700&family=Poppins:wght@400;500;600;700&display=swap";
+  "https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Anton&family=Bree+Serif&family=Graduate&family=Lobster&family=Oswald:wght@700&family=Poppins:wght@400;500;600;700&display=swap";
 
 /**
  * /designlab — the new standalone UniformConnect Design Lab, kept separate from
