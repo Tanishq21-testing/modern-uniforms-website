@@ -725,7 +725,7 @@ function Jacket({design,previewMode,selectedDecoration,onSelectDecoration,onMove
   const scaleX=d.scale*(projection?.scaleX??1)*(d.flipX?-1:1);
   const scaleY=d.scale*(projection?.scaleY??1)*(d.flipY?-1:1);
   return <button key={d.id} data-id={d.id} className={`decoration decoration-${d.kind} ${selectedDecoration===d.id?'selected':''}`}
-   style={{left:x,top:y,color:d.color,transform:`translate(-50%,-50%) rotate(${d.rotation}deg) scale(${scaleX}, ${scaleY})`}}
+   style={{left:x,top:y,color:d.color,fontFamily:d.kind==='initials'?nameNumberFontFamily(d.font??'winner'):undefined,transform:`translate(-50%,-50%) rotate(${d.rotation}deg) scale(${scaleX}, ${scaleY})`}}
    onClick={()=>onSelectDecoration(d.id)} onPointerDown={e=>startDrag(e,d,projection)} onPointerMove={move}
    onPointerCancel={()=>setDrag(null)} onPointerUp={e=>{
     if(!drag||drag.id!==d.id)return;

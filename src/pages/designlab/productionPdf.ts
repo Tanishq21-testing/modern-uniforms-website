@@ -37,7 +37,7 @@ export async function captureGarmentViews(container: HTMLElement): Promise<Captu
   // The lab's web fonts are embedded once and reused for all four views.
   let fontEmbedCSS: string | undefined;
   try {
-    if (wraps[0]) fontEmbedCSS = await getFontEmbedCSS(wraps[0]);
+    fontEmbedCSS = await getFontEmbedCSS(container);
   } catch (error) {
     console.warn("Design Lab fonts could not be embedded in the production sheet", error);
   }
