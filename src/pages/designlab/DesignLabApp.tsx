@@ -686,7 +686,8 @@ function InitialsGraphic({value,font,fill,inner,outer}:{value:string;font?:NameN
  const step=letters.length===2?80:letters.length===3?62:50;
  const startY=letters.length===1?120:letters.length===2?82:letters.length===3?64:52;
  const yStep=letters.length===2?48:letters.length===3?40:34;
- return <svg className="initials-mark" viewBox="0 0 220 190" role="img" aria-label={`${letters.join('')} initials`} style={{fontFamily:nameNumberFontFamily(font??'winner')}}>{letters.map((letter,index)=>{const x=startX+index*step,y=startY+index*yStep;return <g key={`${letter}-${index}`}><text x={x} y={y} textAnchor="middle" fill={fill} stroke={outer} strokeWidth="19" strokeLinejoin="round" paintOrder="stroke fill">{letter}</text><text x={x} y={y} textAnchor="middle" fill={fill} stroke={inner} strokeWidth="10" strokeLinejoin="round" paintOrder="stroke fill">{letter}</text><text x={x} y={y} textAnchor="middle" fill={fill}>{letter}</text></g>})}</svg>;
+ // Keep letter sizing in the SVG so html-to-image exports retain it without descendant CSS.
+ return <svg className="initials-mark" viewBox="0 0 220 190" role="img" aria-label={`${letters.join('')} initials`} style={{fontFamily:nameNumberFontFamily(font??'winner')}}>{letters.map((letter,index)=>{const x=startX+index*step,y=startY+index*yStep;return <g key={`${letter}-${index}`} fontSize={84} fontWeight={900}><text x={x} y={y} textAnchor="middle" fill={fill} stroke={outer} strokeWidth="19" strokeLinejoin="round" paintOrder="stroke fill">{letter}</text><text x={x} y={y} textAnchor="middle" fill={fill} stroke={inner} strokeWidth="10" strokeLinejoin="round" paintOrder="stroke fill">{letter}</text><text x={x} y={y} textAnchor="middle" fill={fill}>{letter}</text></g>})}</svg>;
 }
 
 function InitialsMark({item}:{item:Decoration}){return <InitialsGraphic value={item.value} font={item.font??'winner'} fill={item.color} inner={item.secondaryColor??'#171717'} outer={item.accentColor??'#98989A'}/>}
