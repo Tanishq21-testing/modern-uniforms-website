@@ -1,0 +1,41 @@
+import { adminClient, corsHeaders, json, Stripe, testStripe } from '../_shared/payments/runtime.ts';
+import { eventState, type Payment, type SessionEvent } from '../_shared/payments/model.ts';
+const SUPPORTED = new Set(['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed', 'checkout.session.expired']);
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+  const signature = req.headers.get('stripe-signature');
+  if (!signature) return json({ error: 'Stripe signature required.' }, 400);
+  const secret = Deno.env.get('STRIPE_WEBHOOK_SECRET');
+  if (!secret) return json({ error: 'Webhook is not configured.' }, 503);
+  let event;
+  try {
+    // Read the original body, not reserialized JSON; Web Crypto works in the Deno runtime.
+    event = await testStripe().webhooks.constructEventAsync(await req.text(), signature, secret, undefined, Stripe.createSubtleCryptoProvider());
+  } catch {
+    return json({ error: 'Invalid Stripe signature or test configuration.' }, 400);
+  }
+  if (event.livemode) return json({ error: 'Live events are disabled.' }, 400);
+  if (!SUPPORTED.has(event.type)) return json({ received: true });
+  try {
+    const session = event.data.object as unknown as SessionEvent;
+    const paymentId = session.metadata?.payment_id;
+    if (!paymentId || !/^[0-9a-f-]{36}$/i.test(paymentId)) return json({ error: 'Payment reference required.' }, 400);
+    const admin = adminClient();
+    const found = await admin.from('order_payments').select('*').eq('id', paymentId).maybeSingle();
+    if (found.error || !found.data) return json({ error: 'Payment reference not ready. Retry delivery.' }, 500);
+    let state;
+    try { state = eventState(event.type, session, found.data as Payment); }
+    catch { return json({ error: 'Payment event does not match the approved order.' }, 400); }
+    const result = await admin.rpc('apply_stripe_payment_event', {
+      p_event_id: event.id, p_payment_id: paymentId, p_event_type: event.type,
+      p_session_id: session.id, p_amount: session.amount_total, p_currency: session.currency,
+      p_payment_intent: typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null,
+      p_state: state,
+    });
+    if (result.error) return json({ error: 'Payment confirmation could not be saved. Retry delivery.' }, 500);
+    return json({ received: true });
+  } catch {
+    return json({ error: 'Payment confirmation is temporarily unavailable.' }, 500);
+  }
+});

@@ -10,3 +10,12 @@ verify_jwt = false
 verify_jwt = false
 [functions.submit-design-order]
 verify_jwt = false
+
+[functions.manage-order-payments]
+verify_jwt = false
+
+[functions.order-payment]
+verify_jwt = false
+
+[functions.stripe-payment-webhook]
+verify_jwt = false

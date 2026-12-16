@@ -1,0 +1,44 @@
+import { useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Link, useLocation } from 'react-router-dom';
+import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+interface PaymentInfo { order_number: string; order_kind: string; amount_minor: number; currency: string; status: string; environment: string }
+export default function PayOrder() {
+  const location = useLocation();
+  const token = location.hash.slice(1);
+  const valid = /^[a-f0-9]{64}$/.test(token);
+  const [error, setError] = useState('');
+  const payment = useQuery({ queryKey: ['order-payment', token], enabled: valid, retry: false, queryFn: async () => {
+    const { data, error } = await supabase.functions.invoke('order-payment', { body: { action: 'status', token } });
+    if (error || data?.error) throw new Error(data?.error || 'Payment link is unavailable. Please contact the UniformConnect team.');
+    return data.payment as PaymentInfo;
+  } });
+  const checkout = useMutation({ mutationFn: async () => {
+    const { data, error } = await supabase.functions.invoke('order-payment', { body: { action: 'checkout', token } });
+    if (error || data?.error) throw new Error(data?.error || 'Test checkout is unavailable. Please contact the team or try again.');
+    if (typeof data?.url !== 'string' || !data.url.startsWith('https://checkout.stripe.com/')) throw new Error('Secure checkout could not be opened.');
+    window.location.assign(data.url);
+  }, onError: (e: Error) => setError(e.message) });
+  const info = payment.data;
+  return <main className="min-h-screen bg-background px-4 py-20 flex justify-center items-start">
+    <Card className="w-full max-w-lg">
+      <CardHeader><p className="text-sm font-semibold text-primary">UniformConnect · Test payments</p><CardTitle>Pay your approved order</CardTitle></CardHeader>
+      <CardContent className="space-y-5">
+        <p className="text-sm text-muted-foreground">Stripe securely handles checkout. No real money is collected in test mode.</p>
+        {!valid && <p role="alert">Open the private payment link sent by our team.</p>}
+        {payment.isLoading && valid && <p role="status">Loading approved order…</p>}
+        {payment.error && <p role="alert">{payment.error.message}</p>}
+        {info && <>
+          <div className="rounded-lg border p-4 space-y-2"><p>Order <strong>{info.order_number}</strong></p><p>{info.order_kind === 'group' ? 'Group order · Organizer pays the total' : 'Individual payment'}</p><p className="text-3xl font-bold">AED {(info.amount_minor / 100).toFixed(2)}</p></div>
+          <p role="status">{info.status === 'paid' ? 'Payment confirmed. Thank you!' : info.status === 'pending' ? 'Awaiting payment confirmation. Returning from checkout alone does not confirm payment.' : ['expired', 'failed', 'revoked'].includes(info.status) ? 'This checkout is no longer available. Please contact the team for a new link.' : 'Approved and ready for test checkout.'}</p>
+          {['approved', 'pending'].includes(info.status) && <Button className="w-full" disabled={checkout.isPending} onClick={() => { setError(''); checkout.mutate(); }}>{checkout.isPending ? 'Opening secure checkout…' : 'Pay securely with Stripe (test)'}</Button>}
+          <Button variant="outline" className="w-full" disabled={payment.isFetching} onClick={() => payment.refetch()}>Refresh payment status</Button>
+        </>}
+        {error && <p role="alert" className="text-destructive">{error}</p>}
+        <Link to="/" className="block text-center text-sm underline">Back to UniformConnect</Link>
+      </CardContent>
+    </Card>
+  </main>;
+}

@@ -30,3 +30,12 @@
 - [x] Order function redeployed with these fixes
 - [ ] Optional, owner: change the `RESEND_FROM_EMAIL` secret to an @uniformconnectuae.com address (it is ignored while it is a gmail.com address)
 - [ ] The two existing test orders never got their emails; not re-sent (waiting for the owner's decision)
+
+## Existing Stripe account payments
+- [x] Connect the owner's existing Stripe account (no Cloud migration).
+- [x] Add private approval/payment/reference and webhook receipt tables.
+- [ ] Implement operator approval, hosted one-time AED test checkout and signed webhook confirmation.
+- [ ] Verify mocked payment flow, test-mode guard, security, build and deploy payment functions.
+- [ ] Authorize payment operator — waiting for the owner's existing account email.
+- [ ] Configure Stripe test webhook signing secret — waiting for endpoint deployment and owner's Stripe configuration.
+- [ ] Future stage (not part of current payment rollout): school sign-in and individual student shares, e.g. 100 hoodies at AED 120, each student pays AED 120.
