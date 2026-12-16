@@ -26,6 +26,8 @@ const Clients = lazy(() => import("./pages/Clients"));
 const School = lazy(() => import("./pages/School"));
 const Auth = lazy(() => import("./pages/Auth"));
 const Products = lazy(() => import("./pages/Products"));
+const PayOrder = lazy(() => import("./pages/PayOrder"));
+const Payments = lazy(() => import("./pages/Payments"));
 
 // Older links to /design-lab land on the current Design Lab, keeping their query string.
 const LegacyDesignLabRedirect = () => {
@@ -53,6 +55,8 @@ function PageViewTracker() {
   const location = useLocation();
   
   useEffect(() => {
+    // Private payment capabilities must never enter analytics page-location payloads.
+    if (location.pathname === '/pay' || location.pathname === '/payments') return;
     // Safe check for gtag function existence
     if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
       window.gtag('event', 'page_view', {
@@ -210,6 +214,8 @@ const App = () => {
                   <FairgreenPortalDemo />
                 </Suspense>
               } />
+              <Route path="/pay" element={<Suspense fallback={<PageLoader />}><PayOrder /></Suspense>} />
+              <Route path="/payments" element={<Suspense fallback={<PageLoader />}><Payments /></Suspense>} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
             </Routes>
