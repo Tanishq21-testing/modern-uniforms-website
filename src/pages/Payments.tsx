@@ -22,12 +22,17 @@ export default function Payments() {
   const [link, setLink] = useState('');
   const [error, setError] = useState('');
   const list = useQuery({ queryKey: ['managed-payments', user?.id], enabled: !!user, retry: false, queryFn: async () => (await invoke({ action: 'list' })).payments as PaymentRow[] });
+  const retryMail = useMutation({
+    mutationFn: () => invoke({ action: 'retry_mail', order_id: orderId }),
+    onError: () => setError('Check the test order ID and reconcile outstanding deliveries in Resend.'),
+    onSuccess: () => setError(''),
+  });
   const check = useMutation({ mutationFn: () => invoke({ action: 'review', source, order_id: orderId }), onSuccess: data => { setReview(data); setError(''); }, onError: (e: Error) => setError(e.message) });
   const approve = useMutation({ mutationFn: () => invoke({ action: 'approve', source, order_id: orderId, order_kind: kind, expected_amount_minor: review!.amount_minor }), onSuccess: data => {
     setLink(`${window.location.origin}/pay#${data.token}`); setReview(null); setError(''); client.invalidateQueries({ queryKey: ['managed-payments'] });
   }, onError: (e: Error) => setError(e.message) });
-  const reset = () => { setReview(null); setLink(''); setError(''); };
-  const busy = check.isPending || approve.isPending;
+  const reset = () => { retryMail.reset(); setReview(null); setLink(''); setError(''); };
+  const busy = retryMail.isPending || check.isPending || approve.isPending;
   return <main className="min-h-screen px-4 py-20 bg-background"><div className="mx-auto max-w-3xl space-y-6">
     <Link to="/" className="text-primary underline">Back to UniformConnect</Link>
     <h1 className="text-3xl font-bold">Order payments</h1>
@@ -38,8 +43,10 @@ export default function Payments() {
         <label className="block">Order ID<input className="block w-full border rounded p-2" value={orderId} disabled={busy} onChange={e => { setOrderId(e.target.value); reset(); }} placeholder="Existing order UUID" /></label>
         <label className="block">Payment type<select className="block w-full border rounded p-2 bg-background" value={kind} disabled={busy} onChange={e => setKind(e.target.value)}><option value="individual">Individual payment</option><option value="group">Group order · Organizer pays total</option></select></label>
         <Button disabled={busy || !orderId} onClick={() => { setReview(null); check.mutate(); }}>{check.isPending ? 'Reviewing…' : 'Review order amount'}</Button>
+        {source === 'design_orders' && <div><Button variant="outline" disabled={busy || !orderId} onClick={() => retryMail.mutate()}>Retry pending test emails</Button>
+          {retryMail.isSuccess && <p role="status">No outstanding test emails for this order.</p>}</div>}
         {review && <div className="rounded border p-4 space-y-3"><p>Order <strong>{review.order.order_number}</strong> · AED {(review.amount_minor / 100).toFixed(2)}</p><p className="text-sm">By approving, you confirm the uniform order, artwork and final total have been checked. The customer cannot change this amount.</p><Button disabled={busy} onClick={() => approve.mutate()}>{approve.isPending ? 'Approving…' : 'Approve and create test payment link'}</Button></div>}
-        {link && <label className="block">Private payment link — copy and send to the payer<input className="block w-full border rounded p-2" readOnly value={link} onFocus={e => e.target.select()} /><small>Keep this link private. It is shown once and is not stored in readable form.</small></label>}
+        {link && <label className="block">Private test link — open in this signed-in preview<input className="block w-full border rounded p-2" readOnly value={link} onFocus={e => e.target.select()} /><small>Keep this link private. It is shown once and is not stored in readable form.</small></label>}
         {error && <p role="alert" className="text-destructive">{error}</p>}
       </CardContent></Card>
       <Card><CardHeader><CardTitle>Payment records</CardTitle></CardHeader><CardContent className="space-y-3">

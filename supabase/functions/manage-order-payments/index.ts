@@ -1,7 +1,9 @@
+import { flushTestMail } from '../submit-design-order/notifications.ts';
 import { z } from 'npm:zod@3.23.8';
 import { corsHeaders, json, paymentOperator } from '../_shared/payments/runtime.ts';
 import { amountMinor, hashToken, newPaymentToken } from '../_shared/payments/model.ts';
 const bodySchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('retry_mail'), order_id: z.string().uuid() }).strict(),
   z.object({ action: z.literal('list') }).strict(),
   z.object({ action: z.literal('review'), source: z.enum(['orders', 'design_orders']), order_id: z.string().uuid() }).strict(),
   z.object({ action: z.literal('approve'), source: z.enum(['orders', 'design_orders']), order_id: z.string().uuid(), order_kind: z.enum(['individual', 'group']), expected_amount_minor: z.number().int().positive() }).strict(),
@@ -15,6 +17,10 @@ Deno.serve(async req => {
     const body = bodySchema.safeParse(await req.json());
     if (!body.success) return json({ error: 'Invalid payment approval request.' }, 400);
     const { admin, user } = operator;
+    if (body.data.action === 'retry_mail') {
+      await flushTestMail(admin, body.data.order_id);
+      return json({ success: true });
+    }
     if (body.data.action === 'list') {
       const result = await admin.from('order_payments').select('id,order_number,order_kind,amount_minor,currency,status,stripe_session_id,stripe_payment_intent_id,paid_at,created_at').order('created_at', { ascending: false }).limit(100);
       if (result.error) throw result.error;
@@ -23,7 +29,7 @@ Deno.serve(async req => {
     const { source, order_id } = body.data;
     const result = await admin.from(source).select('id,order_number,total_amount,status').eq('id', order_id).maybeSingle();
     if (result.error) throw result.error;
-    if (!result.data || ['cancelled', 'canceled', 'paid', 'rejected'].includes(result.data.status)) return json({ error: 'Order is unavailable for payment approval.' }, 400);
+    if (!result.data || ['cancelled', 'canceled', 'paid', 'rejected', 'test_paid', 'test_awaiting_payment'].includes(result.data.status)) return json({ error: 'Order is unavailable for payment approval.' }, 400);
     const minor = amountMinor(result.data.total_amount);
     if (body.data.action === 'review') return json({ order: result.data, amount_minor: minor });
     if (body.data.expected_amount_minor !== minor) return json({ error: 'Order amount changed. Review the order again.' }, 409);

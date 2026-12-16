@@ -33,12 +33,14 @@ export interface SessionEvent {
   metadata: Record<string, string> | null; payment_intent: string | { id: string } | null;
 }
 export function eventState(type: string, session: SessionEvent, payment: Payment): PaymentStatus {
-  if (session.livemode || payment.environment !== 'sandbox' || session.id !== payment.stripe_session_id ||
+  if (session.livemode !== false || payment.currency !== 'aed' || !session.id.startsWith('cs_test_') || payment.environment !== 'sandbox' || session.id !== payment.stripe_session_id ||
       session.client_reference_id !== payment.id || session.metadata?.payment_id !== payment.id ||
       session.metadata?.order_id !== (payment.order_id ?? payment.design_order_id) ||
       session.amount_total !== Number(payment.amount_minor) || session.currency !== 'aed') {
     throw new Error('Payment event mismatch.');
   }
+  const intent = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
+  if (session.payment_status === 'paid' && !intent?.startsWith('pi_')) throw new Error('Missing payment reference.');
   if (type === 'checkout.session.completed') return session.payment_status === 'paid' ? 'paid' : 'pending';
   if (type === 'checkout.session.async_payment_succeeded' && session.payment_status === 'paid') return 'paid';
   if (type === 'checkout.session.async_payment_failed' && session.payment_status !== 'paid') return 'failed';

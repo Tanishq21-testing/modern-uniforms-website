@@ -17,47 +17,26 @@ import {
   validateOrderPayload,
   validatePdf,
 } from "./validation.ts";
+import { paymentOperator } from "../_shared/payments/runtime.ts";
+import { directToken, routeTestOrder, storefront, testInbox } from "../_shared/payments/sandbox.ts";
+import { hashToken, checkoutConfigured } from "../_shared/payments/model.ts";
+import { flushTestMail, type OrderRow, signedLinks, summaryTable } from "./notifications.ts";
 import { ADMIN_RECIPIENTS, sendEmail } from "./email.ts";
 
 const BUCKET = "design-orders";
-const SIGNED_LINK_SECONDS = 60 * 60 * 24 * 7;
 const MAX_REQUEST_BYTES = MAX_CSV_BYTES + MAX_PDF_BYTES + MAX_ARTWORK_FILES * MAX_ARTWORK_BYTES + 1024 * 1024;
 const PENDING_GRACE_MS = 2 * 60 * 1000;
 
-type NotificationStatus = "pending" | "sent" | "admin_failed" | "customer_failed" | "failed";
-
-type OrderRow = {
-  id: string;
-  order_number: string;
-  status: string;
-  school_or_company_name: string;
-  contact_email: string;
-  phone: string;
-  delivery_area: string;
-  product_code: string;
-  product_name: string;
-  quantity: number;
-  unit_price: number;
-  total_amount: number;
-  customization_row_count: number;
-  csv_path: string | null;
-  pdf_path: string | null;
-  artwork_paths: string[];
-  notification_status: NotificationStatus;
-  notification_error: string | null;
-  created_at: string;
-  updated_at: string;
-};
+type NotificationStatus = OrderRow["notification_status"];
 
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Cache-Control": "no-store", "Content-Type": "application/json" } });
 
 const invalid = (fields: Record<string, string>) =>
   json({ success: false, error: "validation_failed", message: Object.values(fields)[0], fields }, 400);
 
 const retryable = (message: string) => json({ success: false, error: "temporary_failure", retryable: true, message }, 500);
 
-const money = (n: number) => `AED ${Number(n).toLocaleString("en-AE")}`;
 
 function notificationMessage(status: NotificationStatus): string {
   switch (status) {
@@ -82,42 +61,6 @@ const orderResponse = (row: OrderRow, duplicate: boolean) =>
     notification_status: row.notification_status,
     message: notificationMessage(row.notification_status),
   });
-
-const rowHtml = (label: string, value: string) =>
-  `<tr><td style="padding:8px;border:1px solid #ddd;font-weight:bold;">${escapeHtml(label)}</td><td style="padding:8px;border:1px solid #ddd;">${value}</td></tr>`;
-
-function summaryTable(row: OrderRow, withContact: boolean): string {
-  const rows = [
-    rowHtml("Order number", escapeHtml(row.order_number)),
-    rowHtml("School / company", escapeHtml(row.school_or_company_name)),
-    ...(withContact ? [rowHtml("Email", escapeHtml(row.contact_email)), rowHtml("Phone", escapeHtml(row.phone))] : []),
-    rowHtml("Delivery area", escapeHtml(row.delivery_area)),
-    rowHtml("Product", `${escapeHtml(row.product_code)} – ${escapeHtml(row.product_name)}`),
-    rowHtml("Quantity", escapeHtml(row.quantity)),
-    rowHtml("Price per piece", escapeHtml(money(row.unit_price))),
-    rowHtml("Total estimate", escapeHtml(money(row.total_amount))),
-    rowHtml("Customization rows", escapeHtml(row.customization_row_count)),
-  ];
-  return `<table style="border-collapse:collapse;width:100%;max-width:600px;">${rows.join("")}</table>`;
-}
-
-async function signedLinks(admin: SupabaseClient, row: OrderRow): Promise<string> {
-  const files: [string, string][] = [];
-  if (row.pdf_path) files.push(["Production PDF (four views)", row.pdf_path]);
-  if (row.csv_path) files.push(["Customization CSV", row.csv_path]);
-  (row.artwork_paths ?? []).forEach((path, i) => files.push([`Artwork ${i + 1}`, path]));
-  if (files.length === 0) return "<p>No files were attached to this order.</p>";
-  const items: string[] = [];
-  for (const [label, path] of files) {
-    const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(path, SIGNED_LINK_SECONDS);
-    items.push(
-      error || !data?.signedUrl
-        ? `<li>${escapeHtml(label)}: link unavailable (stored at ${escapeHtml(path)})</li>`
-        : `<li><a href="${escapeHtml(data.signedUrl)}">${escapeHtml(label)}</a></li>`,
-    );
-  }
-  return `<h3>Files</h3><ul>${items.join("")}</ul><p style="color:#666;font-size:12px;">These private links expire in 7 days. The files stay stored under order ${escapeHtml(row.id)}.</p>`;
-}
 
 /** Sends whichever emails are still owed for this order and records the outcome on the row. */
 async function notify(admin: SupabaseClient, row: OrderRow, previous: NotificationStatus): Promise<OrderRow> {
@@ -161,6 +104,7 @@ async function notify(admin: SupabaseClient, row: OrderRow, previous: Notificati
 
 /** A repeat of an already-saved submission: never creates a second order, only finishes owed emails. */
 async function handleExisting(admin: SupabaseClient, row: OrderRow): Promise<Response> {
+  if (row.is_test) return json({ message: "Submission conflict." }, 409);
   if (row.notification_status === "sent") return orderResponse(row, true);
   const stalePending = row.notification_status === "pending" && Date.now() - new Date(row.updated_at).getTime() > PENDING_GRACE_MS;
   if (row.notification_status === "pending" && !stalePending) return orderResponse(row, true);
@@ -193,6 +137,18 @@ Deno.serve(async (req) => {
       return retryable("Ordering is temporarily unavailable. Please try again shortly.");
     }
 
+    // Unpublished clients cannot fall back to sending real mail. The separate
+    // multipart field also makes a preview fail closed against the old function.
+    const sandbox = !storefront(req.headers.get("origin"));
+    const operator = sandbox ? await paymentOperator(req) : null;
+    if (sandbox && !operator) return json({ message: "Use the authorized preview and sign in as a test operator." }, 403);
+    if (sandbox) {
+      await testInbox(Deno.env.get("UC_TEST_INBOX"));
+      if (!checkoutConfigured(Deno.env.get("STRIPE_SECRET_KEY") ?? "", Deno.env.get("STRIPE_WEBHOOK_SECRET") ?? "")) {
+        return json({ message: "Sandbox credentials are unavailable." }, 503);
+      }
+    }
+
     if (Number(req.headers.get("content-length") ?? 0) > MAX_REQUEST_BYTES) {
       return json({ success: false, error: "too_large", message: "The attached files are too large." }, 413);
     }
@@ -207,7 +163,7 @@ Deno.serve(async (req) => {
       return invalid({ payload: "The order could not be read." });
     }
 
-    const rawPayload = form.get("payload");
+    const rawPayload = form.get(sandbox ? "sandbox_payload" : "payload");
     if (typeof rawPayload !== "string" || rawPayload.length > 300_000) return invalid({ payload: "Order details are missing." });
     let parsedPayload: unknown;
     try {
@@ -220,6 +176,9 @@ Deno.serve(async (req) => {
     const order = validated.value;
     const orderId = order.submission_id;
 
+    // Separate object prefixes keep simultaneous retries from overwriting or
+    // deleting the winning order's files.
+    const prefix = (sandbox ? "test/" : "") + orderId + "/" + crypto.randomUUID();
     // Validate every file before anything is stored.
     const uploads: { path: string; bytes: Uint8Array; contentType: string }[] = [];
     let csvPath: string | null = null;
@@ -231,7 +190,7 @@ Deno.serve(async (req) => {
       const res = validateCsv(csv.bytes);
       if (!res.ok) return invalid(res.errors);
       rowCount = res.value.rowCount;
-      csvPath = `${orderId}/customization.csv`;
+      csvPath = `${prefix}/customization.csv`;
       uploads.push({ path: csvPath, bytes: res.value.bytes, contentType: "text/csv; charset=utf-8" });
     }
 
@@ -240,7 +199,7 @@ Deno.serve(async (req) => {
     if (!pdf) return invalid({ pdf: "The production PDF is missing. Please try again." });
     const pdfCheck = validatePdf(pdf.bytes);
     if (!pdfCheck.ok) return invalid(pdfCheck.errors);
-    const pdfPath = `${orderId}/production.pdf`;
+    const pdfPath = `${prefix}/production.pdf`;
     uploads.push({ path: pdfPath, bytes: pdf.bytes, contentType: "application/pdf" });
 
     const artworkEntries = form.getAll("artwork");
@@ -252,12 +211,43 @@ Deno.serve(async (req) => {
       if (!res.ok) return invalid(res.errors);
       const ext = res.value === "jpeg" ? "jpg" : res.value;
       const base = safeFileName(art.name.replace(/\.[^.]*$/, ""), "artwork");
-      const path = `${orderId}/artwork/${String(index + 1).padStart(2, "0")}-${base}.${ext}`;
+      const path = `${prefix}/artwork/${String(index + 1).padStart(2, "0")}-${base}.${ext}`;
       artworkPaths.push(path);
       uploads.push({ path, bytes: art.bytes, contentType: CONTENT_TYPES[res.value] });
     }
 
     const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+
+    let token: string | null = null;
+    let fingerprint: string | null = null;
+    if (operator) {
+      try {
+        const route = routeTestOrder(order.design_config, rowCount, artworkPaths.length, order.quantity, order.total_amount);
+        if (route === "direct") token = await directToken(operator.user.id, orderId, serviceKey);
+      } catch (error) {
+        return invalid({ design_config: (error as Error).message });
+      }
+      // The generated PDF contains timestamps. Bind retries to the canonical
+      // design, contact details, CSV and artwork bytes instead.
+      const hashes = await Promise.all(uploads.filter(f => f.path !== pdfPath)
+        .map(async f => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(f.bytes))))));
+      fingerprint = await hashToken(JSON.stringify([order, hashes]));
+    }
+    async function finish(row: OrderRow, duplicate: boolean) {
+      if (!operator) return duplicate ? handleExisting(admin, row) : orderResponse(await notify(admin, row, "pending"), false);
+      if (!row.is_test || row.test_owner !== operator.user.id || row.test_fingerprint !== fingerprint ||
+          row.direct_token_hash !== (token ? await hashToken(token) : null)) {
+        return json({ message: "The saved order differs from this submission. Check the order before continuing." }, 409);
+      }
+      try {
+        await flushTestMail(admin, row.id);
+      } catch {
+        return retryable("Test order " + row.order_number + " saved. Email delivery is pending. Retry this same order.");
+      }
+      return json({ success: true, duplicate, order_number: row.order_number, order_id: row.id,
+        status: row.status, test: true, token,
+        message: token ? "Test order saved. Continue to Stripe." : "Test order saved for manual review." });
+    }
 
     // Idempotency: the browser sends the same submission id on every retry of one checkout.
     const existing = await admin.from("design_orders").select("*").eq("id", orderId).maybeSingle();
@@ -265,10 +255,10 @@ Deno.serve(async (req) => {
       console.error(`submit-design-order lookup failed: ${existing.error.message}`);
       return retryable("We could not save your order. Nothing was lost — please try again.");
     }
-    if (existing.data) return await handleExisting(admin, existing.data as OrderRow);
+    if (existing.data) return await finish(existing.data as OrderRow, true);
 
     for (const file of uploads) {
-      const { error } = await admin.storage.from(BUCKET).upload(file.path, file.bytes, { contentType: file.contentType, upsert: true });
+      const { error } = await admin.storage.from(BUCKET).upload(file.path, file.bytes, { contentType: file.contentType, upsert: false });
       if (error) {
         console.error(`submit-design-order upload failed for ${file.path}: ${error.message}`);
         await admin.storage.from(BUCKET).remove(uploads.map((u) => u.path));
@@ -282,8 +272,10 @@ Deno.serve(async (req) => {
         .from("design_orders")
         .insert({
           id: orderId,
-          order_number: generateOrderNumber(),
-          status: "new",
+          order_number: (sandbox ? "TEST-" : "") + generateOrderNumber(),
+          status: sandbox ? (token ? "test_awaiting_payment" : "test_review") : "new",
+          ...(operator ? { is_test: true, test_owner: operator.user.id, test_fingerprint: fingerprint,
+            direct_token_hash: token ? await hashToken(token) : null } : {}),
           school_or_company_name: order.school_or_company_name,
           contact_email: order.contact_email,
           phone: order.phone,
@@ -309,7 +301,10 @@ Deno.serve(async (req) => {
       if (error.code === "23505") {
         // Either the same submission arrived twice at once, or the order number collided.
         const again = await admin.from("design_orders").select("*").eq("id", orderId).maybeSingle();
-        if (again.data) return await handleExisting(admin, again.data as OrderRow);
+        if (again.data) {
+          await admin.storage.from(BUCKET).remove(uploads.map(u => u.path));
+          return await finish(again.data as OrderRow, true);
+        }
         continue;
       }
       console.error(`submit-design-order insert failed: ${error.code} ${error.message}`);
@@ -320,7 +315,7 @@ Deno.serve(async (req) => {
       return retryable("We could not save your order. Nothing was lost — please try again.");
     }
 
-    return orderResponse(await notify(admin, saved, "pending"), false);
+    return await finish(saved, false);
   } catch (err) {
     console.error("submit-design-order unexpected error:", err);
     return retryable("Something went wrong. Please try again.");

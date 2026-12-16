@@ -134,6 +134,9 @@ export function validateOrderPayload(raw: unknown): ValidationResult<ValidatedOr
   if (JSON.stringify(config).length > MAX_CONFIG_CHARS) {
     return { ok: false, errors: { design_config: "Design is too large to submit" } };
   }
+  if (config.quantity !== undefined && config.quantity !== p.quantity) {
+    return { ok: false, errors: { quantity: "Quantity does not match the design" } };
+  }
   if (config.product !== undefined && config.product !== p.product) {
     return { ok: false, errors: { product: "Product does not match the design" } };
   }

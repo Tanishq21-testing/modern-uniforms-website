@@ -1,5 +1,11 @@
 name: Design Lab sandbox checks
 on:
+  pull_request:
+    branches: [feature/design-lab-v2]
+    paths:
+      - 'supabase/**'
+      - 'src/pages/designlab/**'
+      - 'src/pages/Pay*.tsx'
   push:
     branches: [codex/design-lab-sandbox-f800e4f]
 permissions:
@@ -18,7 +24,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
       - run: npx --no-install tsc -p tsconfig.app.json --noEmit
         if: always()
       - run: npm run build
@@ -32,4 +38,4 @@ jobs:
         run: |
           sudo systemctl start postgresql
           sudo -u postgres createdb uc_test
-          sudo -u postgres psql -d uc_test -X -v ON_ERROR_STOP=1 < supabase/tests/sandbox.sql
+          sudo -u postgres psql -d uc_test -X -v ON_ERROR_STOP=1 -f supabase/tests/sandbox.sql

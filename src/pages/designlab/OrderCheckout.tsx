@@ -1,3 +1,4 @@
+import { openTestCheckout } from '@/lib/testCheckout';
 // Checkout for the Design Lab: collects the customer's details, builds the four-view
 // production PDF from a hidden copy of the garment, and sends everything to the
 // submit-design-order function. The browser never touches the orders table or bucket.
@@ -12,6 +13,7 @@ import {
   clearSubmissionId,
   collectArtworkFiles,
   sendDesignOrder,
+  sandboxOrder,
   submissionIdFor,
 } from './orderHelpers';
 import type { CustomerDetails, CustomerErrors, UploadedArtwork } from './orderHelpers';
@@ -68,7 +70,8 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
   const [phase, setPhase] = useState<Phase>('form');
   const [problem, setProblem] = useState<string | null>(null);
   const [failedOnce, setFailedOnce] = useState(false);
-  const [saved, setSaved] = useState<{ orderNumber: string; message: string } | null>(null);
+  const [saved, setSaved] = useState<{ orderNumber: string; message: string; token?: string; orderId?: string } | null>(null);
+  const sending = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -119,12 +122,13 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || sending.current) return;
 
     const fieldErrors = checkCustomer(details);
     setErrors(fieldErrors);
     let csvProblem: string | null = null;
     if (orderType === 'customized' && !csv) csvProblem = csvError ?? 'Attach your customization CSV, or choose the standard order.';
+    if (sandboxOrder && orderType === 'customized' && csv && csv.rows !== design.quantity) csvProblem = 'Include one CSV row per garment.';
     setCsvError(csvProblem);
     const firstInvalid = FIELDS.find((field) => fieldErrors[field.key]);
     if (firstInvalid || csvProblem) {
@@ -142,6 +146,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     }
 
     setProblem(null);
+    sending.current = true;
     setPhase('preparing');
     const customer = {
       school_or_company_name: details.school.trim(),
@@ -166,8 +171,8 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
       design_config: designConfig as Record<string, unknown>,
     };
     // The same order always gets the same id, so a retry can never be saved twice.
-    const submissionId = submissionIdFor(
-      JSON.stringify({ order, csv: customized ? csv.text : null, artwork: uploads.map((u) => [u.name, u.dataUrl.length]) }),
+    const submissionId = await submissionIdFor(
+      JSON.stringify({ order, csv: customized ? csv.text : null, artwork: uploads.map((u) => [u.name, u.dataUrl]) }),
     );
 
     let pdf: Blob;
@@ -177,7 +182,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
       const views = await captureGarmentViews(stage.current);
       // The production sheet must show exactly Front, Left, Right and Back, or nothing is sent.
       if (views.length !== CAPTURE_VIEWS.length || views.some((view, i) => view.label !== CAPTURE_VIEWS[i].label)) throw new Error('A garment view is missing');
-      pdf = await buildProductionPdf(views, 'UniformConnect Design Lab order', [
+      pdf = await buildProductionPdf(views, sandboxOrder ? 'TEST ONLY - DO NOT MANUFACTURE' : 'UniformConnect Design Lab order', [
         `Customer: ${customer.school_or_company_name}`,
         `Contact: ${customer.contact_email} / ${customer.phone}`,
         `Delivery area: ${customer.delivery_area}`,
@@ -192,6 +197,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
       console.error('Design Lab order files could not be prepared', error);
       setProblem('We could not prepare your production sheet. Nothing was sent — please try again.');
       setFailedOnce(true);
+      sending.current = false;
       setPhase('form');
       return;
     }
@@ -199,11 +205,21 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     setPhase('sending');
     const result = await sendDesignOrder({ submission_id: submissionId, ...order }, { pdf, csv: customized ? csv.file : null, artwork });
     if (result.kind === 'saved') {
-      clearSubmissionId();
-      setSaved({ orderNumber: result.orderNumber, message: result.message });
+      if (!sandboxOrder) clearSubmissionId();
+      setSaved(result);
+      if (sandboxOrder && result.token) {
+        try {
+          await openTestCheckout(result.token);
+          return;
+        } catch {
+          // Resume the same payment from the saved order. Never resubmit to get a URL.
+          setSaved({ ...result, message: 'Test order saved. Check payment status to resume checkout.' });
+        }
+      }
       setPhase('done');
       return;
     }
+    sending.current = false;
     if (result.kind === 'invalid') {
       const fromServer: CustomerErrors = {};
       for (const [key, message] of Object.entries(result.fields)) {
@@ -223,18 +239,21 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
         <button type="button" className="modal-close" aria-label="Close" onClick={close} disabled={busy}>×</button>
         {phase === 'done' && saved ? (
           <div className="checkout-done" role="status">
-            <span className="eyebrow">ORDER RECEIVED</span>
+            <span className="eyebrow">{sandboxOrder ? 'TEST ORDER · NO PRODUCTION' : 'ORDER RECEIVED'}</span>
             <h2 id="ucdl-checkout-title">Thank you — your order is in</h2>
             <p>Your order number</p>
             <strong className="order-number">{saved.orderNumber}</strong>
             <p>{saved.message}</p>
-            <p>Our team will confirm artwork, sizing and delivery with you before any payment is taken.</p>
+            {sandboxOrder ? saved.token
+              ? <a href={`/pay#${saved.token}`}>Check status and resume test checkout</a>
+              : <p>Review ID {saved.orderId}</p>
+              : <p>Our team will confirm artwork, sizing and delivery with you before any payment is taken.</p>}
             <button type="button" className="solid-btn modal-primary" onClick={onClose}>DONE</button>
           </div>
         ) : (
           <form ref={formRef} onSubmit={submit} noValidate>
-            <span className="eyebrow">YOUR BUILD</span>
-            <h2 id="ucdl-checkout-title">Place your order</h2>
+            <span className="eyebrow">{sandboxOrder ? 'TEST ONLY · NO CHARGE OR FULFILLMENT' : 'YOUR BUILD'}</span>
+            <h2 id="ucdl-checkout-title">{sandboxOrder ? 'Place a test order' : 'Place your order'}</h2>
             <div className="order-summary">
               <span>{design.quantity} × {productName}</span>
               <b>AED&nbsp;&nbsp;{total.toLocaleString()}</b>
@@ -286,9 +305,9 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
             {problem && <p className="checkout-problem" role="alert">{problem}</p>}
             <button type="submit" className="solid-btn modal-primary" disabled={busy} aria-busy={busy}>
               {busy && <i className="checkout-spinner" aria-hidden="true" />}
-              {phase === 'preparing' ? 'PREPARING YOUR ORDER…' : phase === 'sending' ? 'SENDING YOUR ORDER…' : failedOnce ? 'TRY AGAIN' : 'PLACE ORDER'}
+              {phase === 'preparing' ? 'PREPARING YOUR ORDER…' : phase === 'sending' ? 'SENDING YOUR ORDER…' : failedOnce ? 'TRY AGAIN' : sandboxOrder ? (orderType === 'standard' && total * 100 <= 99999999 ? 'CONTINUE TO STRIPE TEST' : 'REQUEST TEST REVIEW') : 'PLACE ORDER'}
             </button>
-            <small>No payment is collected now. Trying again never creates a second order.</small>
+            <small>{sandboxOrder ? 'Standard orders open Stripe test checkout. Customization lists and large totals require review. Use test data only.' : 'No payment is collected now. Trying again never creates a second order.'}</small>
           </form>
         )}
       </div>
