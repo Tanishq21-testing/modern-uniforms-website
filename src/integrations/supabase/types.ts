@@ -460,6 +460,85 @@ export type Database = {
           },
         ]
       }
+      order_payments: {
+        Row: {
+          amount_minor: number
+          approved_at: string
+          approved_by: string
+          created_at: string
+          currency: string
+          design_order_id: string | null
+          environment: string
+          id: string
+          order_id: string | null
+          order_kind: string
+          order_number: string
+          paid_at: string | null
+          status: string
+          stripe_payment_intent_id: string | null
+          stripe_price_id: string | null
+          stripe_session_id: string | null
+          token_hash: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_minor: number
+          approved_at?: string
+          approved_by: string
+          created_at?: string
+          currency?: string
+          design_order_id?: string | null
+          environment?: string
+          id?: string
+          order_id?: string | null
+          order_kind: string
+          order_number: string
+          paid_at?: string | null
+          status?: string
+          stripe_payment_intent_id?: string | null
+          stripe_price_id?: string | null
+          stripe_session_id?: string | null
+          token_hash: string
+          updated_at?: string
+        }
+        Update: {
+          amount_minor?: number
+          approved_at?: string
+          approved_by?: string
+          created_at?: string
+          currency?: string
+          design_order_id?: string | null
+          environment?: string
+          id?: string
+          order_id?: string | null
+          order_kind?: string
+          order_number?: string
+          paid_at?: string | null
+          status?: string
+          stripe_payment_intent_id?: string | null
+          stripe_price_id?: string | null
+          stripe_session_id?: string | null
+          token_hash?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_payments_design_order_id_fkey"
+            columns: ["design_order_id"]
+            isOneToOne: false
+            referencedRelation: "design_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_payments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orders: {
         Row: {
           company_id: string
@@ -501,6 +580,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      payment_operators: {
+        Row: {
+          created_at: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       products: {
         Row: {
@@ -703,6 +801,39 @@ export type Database = {
           },
         ]
       }
+      stripe_payment_events: {
+        Row: {
+          created_at: string
+          event_id: string
+          event_type: string
+          payment_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event_id: string
+          event_type: string
+          payment_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          event_id?: string
+          event_type?: string
+          payment_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_payment_events_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "order_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_companies: {
         Row: {
           company_id: string
@@ -730,6 +861,19 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_stripe_payment_event: {
+        Args: {
+          p_amount: number
+          p_currency: string
+          p_event_id: string
+          p_event_type: string
+          p_payment_id: string
+          p_payment_intent: string
+          p_session_id: string
+          p_state: string
+        }
+        Returns: undefined
+      }
       generate_order_number: {
         Args: Record<PropertyKey, never>
         Returns: string

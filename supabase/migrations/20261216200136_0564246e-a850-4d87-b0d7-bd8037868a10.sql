@@ -1,0 +1,35 @@
+CREATE TABLE public.payment_operators (user_id uuid PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+GRANT ALL ON public.payment_operators TO service_role;
+REVOKE ALL ON public.payment_operators FROM anon, authenticated;
+ALTER TABLE public.payment_operators ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.order_payments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_id uuid REFERENCES public.orders(id), design_order_id uuid REFERENCES public.design_orders(id), order_number text NOT NULL, order_kind text NOT NULL CHECK(order_kind IN ('individual','group')), amount_minor bigint NOT NULL CHECK(amount_minor > 0 AND amount_minor <= 99999999), currency text NOT NULL DEFAULT 'aed' CHECK(currency='aed'), environment text NOT NULL DEFAULT 'sandbox' CHECK(environment='sandbox'), status text NOT NULL DEFAULT 'approved' CHECK(status IN ('approved','pending','paid','failed','expired','revoked')), approved_by uuid NOT NULL, approved_at timestamptz NOT NULL DEFAULT now(), token_hash text NOT NULL UNIQUE, stripe_session_id text UNIQUE, stripe_payment_intent_id text, stripe_price_id text, paid_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), CHECK(num_nonnulls(order_id,design_order_id)=1));
+GRANT ALL ON public.order_payments TO service_role;
+REVOKE ALL ON public.order_payments FROM anon, authenticated;
+ALTER TABLE public.order_payments ENABLE ROW LEVEL SECURITY;
+CREATE INDEX order_payments_order_idx ON public.order_payments(order_id);
+CREATE INDEX order_payments_design_order_idx ON public.order_payments(design_order_id);
+CREATE INDEX order_payments_approved_by_idx ON public.order_payments(approved_by);
+CREATE UNIQUE INDEX order_payments_active_order ON public.order_payments(order_id) WHERE status IN ('approved','pending','paid');
+CREATE UNIQUE INDEX order_payments_active_design ON public.order_payments(design_order_id) WHERE status IN ('approved','pending','paid');
+CREATE TABLE public.stripe_payment_events (event_id text PRIMARY KEY, payment_id uuid NOT NULL REFERENCES public.order_payments(id), event_type text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+GRANT ALL ON public.stripe_payment_events TO service_role;
+REVOKE ALL ON public.stripe_payment_events FROM anon, authenticated;
+ALTER TABLE public.stripe_payment_events ENABLE ROW LEVEL SECURITY;
+CREATE INDEX stripe_payment_events_payment_idx ON public.stripe_payment_events(payment_id);
+CREATE FUNCTION public.touch_payment_updated_at() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$ BEGIN NEW.updated_at=now(); RETURN NEW; END $$;
+CREATE TRIGGER order_payments_updated BEFORE UPDATE ON public.order_payments FOR EACH ROW EXECUTE FUNCTION public.touch_payment_updated_at();
+CREATE TRIGGER payment_operators_updated BEFORE UPDATE ON public.payment_operators FOR EACH ROW EXECUTE FUNCTION public.touch_payment_updated_at();
+CREATE TRIGGER stripe_events_updated BEFORE UPDATE ON public.stripe_payment_events FOR EACH ROW EXECUTE FUNCTION public.touch_payment_updated_at();
+CREATE FUNCTION public.apply_stripe_payment_event(p_event_id text,p_payment_id uuid,p_event_type text,p_session_id text,p_amount bigint,p_currency text,p_payment_intent text,p_state text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE r public.order_payments;
+BEGIN
+ SELECT * INTO r FROM public.order_payments WHERE id=p_payment_id FOR UPDATE;
+ IF NOT FOUND OR r.stripe_session_id IS DISTINCT FROM p_session_id OR r.amount_minor IS DISTINCT FROM p_amount OR r.currency IS DISTINCT FROM p_currency OR p_state NOT IN ('paid','pending','failed','expired') THEN RAISE EXCEPTION 'Payment event mismatch'; END IF;
+ INSERT INTO public.stripe_payment_events(event_id,payment_id,event_type) VALUES(p_event_id,p_payment_id,p_event_type) ON CONFLICT DO NOTHING;
+ IF NOT FOUND THEN RETURN; END IF;
+ IF r.status='paid' THEN RETURN; END IF;
+ IF r.status='revoked' THEN RAISE EXCEPTION 'Payment revoked'; END IF;
+ UPDATE public.order_payments SET status=p_state,stripe_payment_intent_id=coalesce(p_payment_intent,stripe_payment_intent_id),paid_at=CASE WHEN p_state='paid' THEN now() ELSE paid_at END WHERE id=p_payment_id;
+END $$;
+REVOKE ALL ON FUNCTION public.apply_stripe_payment_event(text,uuid,text,text,bigint,text,text,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.apply_stripe_payment_event(text,uuid,text,text,bigint,text,text,text) TO service_role;
