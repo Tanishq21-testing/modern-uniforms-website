@@ -1,6 +1,6 @@
 import { z } from 'npm:zod@3.23.8';
 import { adminClient, corsHeaders, json, testStripe } from '../_shared/payments/runtime.ts';
-import { hashToken, type Payment } from '../_shared/payments/model.ts';
+import { checkoutConfigured, hashToken, type Payment } from '../_shared/payments/model.ts';
 const schema = z.object({ action: z.enum(['status', 'checkout']), token: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 const SITE = 'https://www.uniformconnectuae.com';
 Deno.serve(async req => {
@@ -9,6 +9,8 @@ Deno.serve(async req => {
   try {
     const input = schema.safeParse(await req.json());
     if (!input.success) return json({ error: 'Invalid payment link.' }, 400);
+    const ready = checkoutConfigured(Deno.env.get('STRIPE_SECRET_KEY') ?? '', Deno.env.get('STRIPE_WEBHOOK_SECRET') ?? '');
+    if (input.data.action === 'checkout' && !ready) return json({ error: 'Test checkout is disabled until its payment key and webhook signing secret are configured.' }, 503);
     const admin = adminClient();
     const found = await admin.from('order_payments').select('*').eq('token_hash', await hashToken(input.data.token)).maybeSingle();
     if (found.error) throw found.error;
@@ -16,7 +18,7 @@ Deno.serve(async req => {
     if (!payment || payment.status === 'revoked') return json({ error: 'Payment link is unavailable.' }, 404);
     if (input.data.action === 'status') return json({ payment: {
       order_number: payment.order_number, order_kind: payment.order_kind,
-      amount_minor: Number(payment.amount_minor), currency: payment.currency, status: payment.status, environment: 'sandbox',
+      amount_minor: Number(payment.amount_minor), currency: payment.currency, status: payment.status, environment: 'sandbox', checkout_ready: ready,
     } });
     if (!['approved', 'pending'].includes(payment.status)) return json({ error: payment.status === 'paid' ? 'This order is already paid.' : 'Ask the team for a new payment link.' }, 409);
     if (!Deno.env.get('STRIPE_WEBHOOK_SECRET')) return json({ error: 'Test payments are not ready: webhook configuration is required.' }, 503);

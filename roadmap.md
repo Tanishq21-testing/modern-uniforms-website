@@ -34,8 +34,10 @@
 ## Existing Stripe account payments
 - [x] Connect the owner's existing Stripe account (no Cloud migration).
 - [x] Add private approval/payment/reference and webhook receipt tables.
-- [ ] Implement operator approval, hosted one-time AED test checkout and signed webhook confirmation.
-- [ ] Verify mocked payment flow, test-mode guard, security, build and deploy payment functions.
+- [x] Securely replace the Stripe key at the owner's request; support restricted test keys and block checkout without both credentials.
+- [x] Implement operator approval, hosted one-time AED test checkout and signed webhook confirmation; all three payment functions deployed.
+- [x] Verify restricted test-key guard and disabled checkout: 28 payment tests + 26 existing order tests passed; phone/desktop lock checks 8 passed; function type-check and focused lint passed.
+- [ ] End-to-end Stripe sandbox payment and corresponding webhook delivery — waits for webhook secret and authorized payment operator; no real submissions or emails during this stage.
 - [ ] Authorize payment operator — waiting for the owner's existing account email.
 - [ ] Configure Stripe test webhook signing secret — waiting for endpoint deployment and owner's Stripe configuration.
 - [ ] Future stage (not part of current payment rollout): school sign-in and individual student shares, e.g. 100 hoodies at AED 120, each student pays AED 120.

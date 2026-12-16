@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-interface PaymentInfo { order_number: string; order_kind: string; amount_minor: number; currency: string; status: string; environment: string }
+interface PaymentInfo { order_number: string; order_kind: string; amount_minor: number; currency: string; status: string; environment: string; checkout_ready: boolean }
 export default function PayOrder() {
   const location = useLocation();
   const token = location.hash.slice(1);
@@ -32,8 +32,9 @@ export default function PayOrder() {
         {payment.error && <p role="alert">{payment.error.message}</p>}
         {info && <>
           <div className="rounded-lg border p-4 space-y-2"><p>Order <strong>{info.order_number}</strong></p><p>{info.order_kind === 'group' ? 'Group order · Organizer pays the total' : 'Individual payment'}</p><p className="text-3xl font-bold">AED {(info.amount_minor / 100).toFixed(2)}</p></div>
-          <p role="status">{info.status === 'paid' ? 'Payment confirmed. Thank you!' : info.status === 'pending' ? 'Awaiting payment confirmation. Returning from checkout alone does not confirm payment.' : ['expired', 'failed', 'revoked'].includes(info.status) ? 'This checkout is no longer available. Please contact the team for a new link.' : 'Approved and ready for test checkout.'}</p>
-          {['approved', 'pending'].includes(info.status) && <Button className="w-full" disabled={checkout.isPending} onClick={() => { setError(''); checkout.mutate(); }}>{checkout.isPending ? 'Opening secure checkout…' : 'Pay securely with Stripe (test)'}</Button>}
+          <p role="status">{info.status === 'paid' ? 'Payment confirmed. Thank you!' : info.status === 'pending' ? 'Awaiting payment confirmation. Returning from checkout alone does not confirm payment.' : ['expired', 'failed', 'revoked'].includes(info.status) ? 'This checkout is no longer available. Please contact the team for a new link.' : info.checkout_ready ? 'Approved and ready for test checkout.' : 'Order approved. Test checkout is not yet enabled.'}</p>
+          {!info.checkout_ready && info.status !== 'paid' && <p role="alert">Test checkout is disabled while payment credentials are being configured.</p>}
+          {['approved', 'pending'].includes(info.status) && <Button className="w-full" disabled={checkout.isPending || !info.checkout_ready} onClick={() => { setError(''); checkout.mutate(); }}>{checkout.isPending ? 'Opening secure checkout…' : 'Pay securely with Stripe (test)'}</Button>}
           <Button variant="outline" className="w-full" disabled={payment.isFetching} onClick={() => payment.refetch()}>Refresh payment status</Button>
         </>}
         {error && <p role="alert" className="text-destructive">{error}</p>}

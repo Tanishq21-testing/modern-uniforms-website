@@ -14,7 +14,11 @@ export function amountMinor(value: unknown): number {
   return minor;
 }
 export function requireTestKey(key: string): void {
-  if (!key.startsWith('sk_test_')) throw new Error('Stripe test key required. Live payments are disabled.');
+  if (!/^(sk|rk)_test_\S+$/.test(key)) throw new Error('Stripe test key required. Live payments are disabled.');
+}
+export function checkoutConfigured(key: string, webhookSecret: string): boolean {
+  try { requireTestKey(key); } catch { return false; }
+  return /^whsec_\S+$/.test(webhookSecret);
 }
 export async function hashToken(token: string): Promise<string> {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
