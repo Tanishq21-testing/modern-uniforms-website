@@ -6,8 +6,6 @@ on:
       - 'supabase/**'
       - 'src/pages/designlab/**'
       - 'src/pages/Pay*.tsx'
-  push:
-    branches: [codex/design-lab-sandbox-f800e4f]
 permissions:
   contents: read
 jobs:
@@ -15,16 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: npm ci --legacy-peer-deps --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+      - run: npm install --legacy-peer-deps --no-audit --no-fund
       - run: npx --no-install tsc -p tsconfig.app.json --noEmit
         if: always()
       - run: npm run build
@@ -33,6 +31,14 @@ jobs:
         if: always()
       - run: deno test --node-modules-dir=auto supabase/functions/{submit-design-order,stripe-payment-webhook}
         if: always()
+      - name: Test the browser checkout with intercepted services
+        if: always()
+        run: |
+          npm install --prefix "$RUNNER_TEMP/uc-browser" --no-audit --no-fund playwright-core@1.56.1
+          cp tests/design-lab-sandbox.mjs "$RUNNER_TEMP/uc-browser/"
+          npm run preview -- --host 127.0.0.1 --port 4173 &
+          for i in {1..20}; do curl -sf http://127.0.0.1:4173/ >/dev/null && break || sleep 1; done
+          node "$RUNNER_TEMP/uc-browser/design-lab-sandbox.mjs"
       - name: Check payment transactions on disposable PostgreSQL
         if: always() && hashFiles('supabase/tests/sandbox.sql') != ''
         run: |

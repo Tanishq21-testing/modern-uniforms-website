@@ -1,8 +1,9 @@
 import { z } from 'npm:zod@3.23.8';
 import { paymentOperator, corsHeaders, json, testStripe } from '../_shared/payments/runtime.ts';
 import { checkoutConfigured, hashToken, type Payment } from '../_shared/payments/model.ts';
+import { testInbox } from '../_shared/payments/sandbox.ts';
+import { startCheckout } from './checkout.ts';
 const schema = z.object({ action: z.enum(['status', 'checkout']), token: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
-import { PREVIEW, testInbox } from '../_shared/payments/sandbox.ts';
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
@@ -32,34 +33,13 @@ Deno.serve(async req => {
         return json({ error: 'Order requires review.' }, 409);
       }
     }
-    const stripe = testStripe();
-    let session;
-    if (payment.stripe_session_id) {
-      session = await stripe.checkout.sessions.retrieve(payment.stripe_session_id);
-      if (session.status !== 'open') return json({ error: 'Checkout is completed or expired. Refresh payment status or contact the team.' }, 409);
-    } else {
-      // Price and Checkout idempotency keys ensure concurrent clicks/retries cannot create a second charge session.
-      const price = await stripe.prices.create({ currency: 'aed', unit_amount: Number(payment.amount_minor), product_data: { name: `[TEST] UniformConnect order ${payment.order_number}` }, metadata: { payment_id: payment.id } }, { idempotencyKey: `uc-price-${payment.id}` });
-
-      session = await stripe.checkout.sessions.create({
-        mode: 'payment', line_items: [{ price: price.id, quantity: 1 }],
-        client_reference_id: payment.id,
-        metadata: { payment_id: payment.id, order_id: payment.order_id ?? payment.design_order_id!, environment: 'sandbox' },
-        payment_intent_data: { metadata: { payment_id: payment.id, order_id: payment.order_id ?? payment.design_order_id! } },
-        success_url: `${PREVIEW}/pay/success#${input.data.token}`,
-        cancel_url: `${PREVIEW}/pay/cancel#${input.data.token}`,
-        payment_method_types: ['card'],
-        adaptive_pricing: { enabled: false },
-      }, { idempotencyKey: `uc-checkout-${payment.id}` });
-      if (session.livemode !== false || session.amount_total !== Number(payment.amount_minor) ||
-          session.currency !== 'aed' || !session.id.startsWith('cs_test_')) throw new Error('Unexpected checkout.');
-      const saved = await admin.from('order_payments').update({ stripe_session_id: session.id, stripe_price_id: price.id, status: 'pending' }).eq('id', payment.id).eq('status', 'approved').is('stripe_session_id', null).select('id').maybeSingle();
-      if (saved.error || !saved.data) return json({ error: 'Refresh to resume the existing checkout.' }, 409);
-    }
-    if (session.livemode !== false || !session.id.startsWith('cs_test_') ||
-        session.client_reference_id !== payment.id || session.amount_total !== Number(payment.amount_minor) ||
-        session.currency !== 'aed' || !session.url || !session.url.startsWith('https://checkout.stripe.com/')) throw new Error('Invalid checkout URL.');
-    return json({ url: session.url });
+    const url = await startCheckout(testStripe(), payment, input.data.token, async (session, price) => {
+      const saved = await admin.from('order_payments')
+        .update({ stripe_session_id: session, stripe_price_id: price, status: 'pending' })
+        .eq('id', payment.id).eq('status', 'approved').is('stripe_session_id', null).select('id').maybeSingle();
+      return !saved.error && !!saved.data;
+    });
+    return json({ url });
   } catch {
     return json({ error: 'Test checkout is unavailable. Refresh payment status before retrying.' }, 503);
   }
