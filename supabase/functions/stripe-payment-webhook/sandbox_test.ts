@@ -26,7 +26,8 @@ function fakeStripe(overrides = {}) {
       return { id: "price" };
     } },
     checkout: { sessions: {
-      create: (options: {success_url:string;cancel_url:string}, opts: {idempotencyKey:string}) => {
+      create: (options: {success_url:string;cancel_url:string;customer_email:string}, opts: {idempotencyKey:string}) => {
+        assertEquals(options.customer_email, "test@example.invalid");
         pages.push(options.success_url, options.cancel_url);
         keys.add(opts.idempotencyKey);
         return { ...session, ...overrides };
@@ -74,7 +75,7 @@ Deno.test("Concurrent attempts share price and session keys, and only the record
     saved = true;
     return Promise.resolve(won);
   };
-  const attempts = await Promise.allSettled([1,2].map(() => startCheckout(fake.stripe, base, "token", remember)));
+  const attempts = await Promise.allSettled([1,2].map(() => startCheckout(fake.stripe, base, "token", "test@example.invalid", remember)));
   assertEquals(attempts.filter(a => a.status === "fulfilled").length, 1);
   assertEquals([...fake.keys], ["uc-price-pay", "uc-checkout-pay"]);
   assertEquals(fake.pages.slice(0,2), [PREVIEW + "/pay/success#token", PREVIEW + "/pay/cancel#token"]);
@@ -83,7 +84,7 @@ Deno.test("Cancel or card decline leaves the open checkout reusable without a ne
   const fake = fakeStripe();
   const pending = { ...base, status: "pending" as const, stripe_session_id: session.id };
   for (let i=0; i<2; i++) {
-    assertEquals(await startCheckout(fake.stripe, pending, "token", () => Promise.resolve(false)), session.url);
+    assertEquals(await startCheckout(fake.stripe, pending, "token", "test@example.invalid", () => Promise.resolve(false)), session.url);
   }
   assertEquals(fake.retrieves(), 2);
   assertEquals(fake.keys.size, 0);
@@ -93,9 +94,9 @@ Deno.test("Cancel or card decline leaves the open checkout reusable without a ne
 Deno.test("Reject live, wrong amount, invalid URL, closed sessions and already-paid orders", async () => {
   const save = () => Promise.resolve(true);
   for (const bad of [{livemode:true},{amount_total:1},{currency:"usd"},{url:"https://example.org/"},{status:"complete"}]) {
-    await assertRejects(() => startCheckout(fakeStripe(bad).stripe, base, "token", save));
+    await assertRejects(() => startCheckout(fakeStripe(bad).stripe, base, "token", "test@example.invalid", save));
   }
-  await assertRejects(() => startCheckout(fakeStripe().stripe, {...base,status:"paid"}, "token", save));
+  await assertRejects(() => startCheckout(fakeStripe().stripe, {...base,status:"paid"}, "token", "test@example.invalid", save));
 });
 Deno.test("Lost Resend response retries under the same key, distinct from order acknowledgement", async () => {
   const sent = new Set<string>();

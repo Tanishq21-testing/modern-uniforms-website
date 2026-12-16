@@ -15,7 +15,7 @@ Deno.serve(async req => {
     const ready = checkoutConfigured(Deno.env.get('STRIPE_SECRET_KEY') ?? '', Deno.env.get('STRIPE_WEBHOOK_SECRET') ?? '');
     if (input.data.action === 'checkout' && !ready) return json({ error: 'Test checkout is disabled until its payment key and webhook signing secret are configured.' }, 503);
     const { admin } = operator;
-    await testInbox(Deno.env.get('UC_TEST_INBOX'));
+    const inbox = await testInbox(Deno.env.get('UC_TEST_INBOX'));
     const found = await admin.from('order_payments').select('*').eq('token_hash', await hashToken(input.data.token)).maybeSingle();
     if (found.error) throw found.error;
     const payment = found.data as Payment | null;
@@ -33,7 +33,7 @@ Deno.serve(async req => {
         return json({ error: 'Order requires review.' }, 409);
       }
     }
-    const url = await startCheckout(testStripe(), payment, input.data.token, async (session, price) => {
+    const url = await startCheckout(testStripe(), payment, input.data.token, inbox, async (session, price) => {
       const saved = await admin.from('order_payments')
         .update({ stripe_session_id: session, stripe_price_id: price, status: 'pending' })
         .eq('id', payment.id).eq('status', 'approved').is('stripe_session_id', null).select('id').maybeSingle();

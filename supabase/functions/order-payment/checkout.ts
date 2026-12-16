@@ -4,7 +4,7 @@ import { PREVIEW } from '../_shared/payments/sandbox.ts';
 
 // Return the hosted URL only after recording this exact Stripe session.
 export async function startCheckout(
-  stripe: Stripe, payment: Payment, token: string,
+  stripe: Stripe, payment: Payment, token: string, inbox: string,
   remember: (session: string, price: string) => Promise<boolean>,
 ): Promise<string> {
   if (payment.environment !== 'sandbox' || payment.currency !== 'aed' ||
@@ -18,6 +18,7 @@ export async function startCheckout(
     if (payment.status !== 'approved') throw new Error('Missing session');
     const price = await stripe.prices.create({ currency: 'aed', unit_amount: Number(payment.amount_minor), product_data: { name: `[TEST] UniformConnect order ${payment.order_number}` }, metadata: { payment_id: payment.id } }, { idempotencyKey: `uc-price-${payment.id}` });
     session = await stripe.checkout.sessions.create({
+      customer_email: inbox,
       mode: 'payment', line_items: [{ price: price.id, quantity: 1 }],
       client_reference_id: payment.id,
       metadata: { payment_id: payment.id, order_id: payment.order_id ?? payment.design_order_id!, environment: 'sandbox' },
