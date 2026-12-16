@@ -1,0 +1,35 @@
+name: Design Lab sandbox checks
+on:
+  push:
+    branches: [codex/design-lab-sandbox-f800e4f]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - run: npx --no-install tsc -p tsconfig.app.json --noEmit
+        if: always()
+      - run: npm run build
+        if: always()
+      - run: deno check --node-modules-dir=auto supabase/functions/{submit-design-order,manage-order-payments,order-payment,stripe-payment-webhook}/index.ts
+        if: always()
+      - run: deno test --node-modules-dir=auto supabase/functions/{submit-design-order,stripe-payment-webhook}
+        if: always()
+      - name: Check payment transactions on disposable PostgreSQL
+        if: always() && hashFiles('supabase/tests/sandbox.sql') != ''
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb uc_test
+          sudo -u postgres psql -d uc_test -X -v ON_ERROR_STOP=1 < supabase/tests/sandbox.sql
