@@ -5,7 +5,7 @@ import { z } from "npm:zod@3.23.8";
 export const MIN_QUANTITY = 25;
 export const MAX_QUANTITY = 10000;
 export const ARTWORK_PAIR_SURCHARGE = 15;
-export const LINING_UPCHARGE = 20;
+export const LINING_UPCHARGE = 15;
 
 export const MAX_CSV_BYTES = 1024 * 1024;
 export const MAX_CSV_ROWS = 5000;
@@ -28,7 +28,7 @@ const BILLABLE_KINDS = new Set(["art", "upload", "name-number", "initials"]);
 
 type DecorationLike = { kind?: unknown; placement?: unknown } | null | undefined;
 
-/** First two billable items included; each additional pair is AED 15. Hoodie/varsity lining is AED 20. */
+/** First two billable items included; each additional pair is AED 15. Hoodie/varsity lining is AED 15. */
 export function computeUnitPrice(product: ProductKey, decorations: DecorationLike[]): number {
   const billable = decorations.filter((d) => typeof d?.kind === "string" && BILLABLE_KINDS.has(d.kind)).length;
   const surcharge = Math.max(0, Math.ceil(billable / 2) - 1) * ARTWORK_PAIR_SURCHARGE;

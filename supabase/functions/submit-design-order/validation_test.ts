@@ -64,8 +64,8 @@ for (const { product, code, name, price } of expectedProducts) {
     assert("pricing" in underpriced.errors);
   });
 
-  Deno.test(`${product} lining applicability and single AED 20 charge`, () => {
-    const expected = price + (product === "hoodie" || product === "varsity" ? 20 : 0);
+  Deno.test(`${product} lining applicability and single AED 15 charge`, () => {
+    const expected = price + (product === "hoodie" || product === "varsity" ? 15 : 0);
     const decorations = [{ kind: "text", placement: "inside-lining" }, { kind: "initials", placement: "inside-lining" }];
     assertEquals(computeUnitPrice(product, []), price);
     assertEquals(computeUnitPrice(product, decorations), expected);

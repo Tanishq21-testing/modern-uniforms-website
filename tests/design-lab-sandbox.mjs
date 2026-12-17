@@ -18,6 +18,7 @@ const calls = [];
 let status = 'pending';
 try {
   await page.addInitScript(() => {
+    if (location.pathname==='/preview-frame' || window.self !== window.top) { localStorage.clear(); return; }
     localStorage.setItem('sb-hpwyafqbadlkschxnple-auth-token', JSON.stringify({
       access_token:'mock', refresh_token:'mock', token_type:'bearer',
       expires_at: Math.floor(Date.now()/1000)+3600, user:{id:'mock', email:'tester@example.invalid'},
@@ -26,6 +27,14 @@ try {
   await page.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
+    if (url.pathname === '/preview-frame') {
+      return route.fulfill({contentType:'text/html',body:'<iframe width="1200" height="850" src="/designlab"></iframe>'});
+    }
+    if (url.pathname === '/auth/v1/token') {
+      const cors = {...headers,'access-control-allow-headers': request.headers()['access-control-request-headers'] || '*'};
+      if (request.method()==='OPTIONS') return route.fulfill({status:204,headers:cors});
+      return route.fulfill({headers:cors,json:{access_token:'mock',refresh_token:'mock',expires_in:3600,token_type:'bearer',user:{id:'mock',email:'tester@example.invalid'}}});
+    }
     if (url.pathname.includes('/functions/v1/')) {
       const cors = {...headers,'access-control-allow-headers': request.headers()['access-control-request-headers'] || 'authorization,apikey,content-type,x-client-info'};
       if (request.method() === 'OPTIONS') return route.fulfill({status:204,headers:cors});
@@ -79,6 +88,29 @@ try {
   assert.equal(await page.getByRole('button',{name:/pay securely/i}).count(),0);
   assert.equal(calls.filter(x=>x.action==='checkout').length,2);
   console.log('Mobile return stayed pending until server reported paid. Refresh did not retry checkout.');
+  status='pending';
+  await page.setViewportSize({width:1440,height:1000});
+  await page.goto(origin+'/preview-frame');
+
+  const frame=page.frameLocator('iframe');
+  await frame.getByRole('button',{name:/start an order/i}).waitFor();
+
+  await frame.getByRole('spinbutton').fill('30');
+  await frame.getByRole('button',{name:/start an order/i}).click();
+  await frame.getByLabel('Email',{exact:true}).fill('tester@example.invalid');
+  await frame.getByLabel('Password',{exact:true}).fill('mock-only');
+  await frame.getByRole('button',{name:/sign in & continue/i}).click();
+  await frame.getByText(/30 × Heavyweight/).waitFor();
+  for (const [name,value] of Object.entries({school:'Test Studio',phone:'+971500000000',area:'Dubai'})) {
+    await frame.locator('input[name="'+name+'"]').fill(value);
+  }
+  await frame.getByRole('button',{name:/continue to stripe test/i}).click();
+  const link=frame.getByRole('link',{name:/open stripe in a new tab/i});
+  await link.waitFor();
+  assert.equal(await link.getAttribute('target'),'_blank');
+  assert.equal(await link.getAttribute('href'),checkout);
+  assert.equal(uploads.length,2);
+  console.log('Embedded login preserved design quantity and offered standalone Stripe checkout.');
 } catch(error) {
   console.error((await page.locator('body').innerText()).slice(-700));
   throw error;

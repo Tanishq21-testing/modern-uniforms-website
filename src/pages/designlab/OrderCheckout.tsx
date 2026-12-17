@@ -1,3 +1,5 @@
+import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/integrations/supabase/client';
 import { openTestCheckout } from '@/lib/testCheckout';
 // Checkout for the Design Lab: collects the customer's details, builds the four-view
 // production PDF from a hidden copy of the garment, and sends everything to the
@@ -62,6 +64,10 @@ const SERVER_FIELDS: Record<string, keyof CustomerDetails> = {
 const TEMPLATE_HREF = '/templates/uniform-customization-template.csv';
 
 export default function OrderCheckout({ design, productCode, productName, unitPrice, total, originals, renderView, onClose }: Props) {
+  const { user, loading } = useAuth();
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  const [stripeUrl, setStripeUrl] = useState('');
   const [details, setDetails] = useState<CustomerDetails>({ school: '', email: '', phone: '', area: '' });
   const [errors, setErrors] = useState<CustomerErrors>({});
   const [orderType, setOrderType] = useState<OrderType>('standard');
@@ -75,6 +81,9 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
   const stage = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
+  useEffect(() => {
+    if (user?.email) setDetails(previous => previous.email ? previous : { ...previous, email: user.email! });
+  }, [user?.email]);
   const busy = phase === 'preparing' || phase === 'sending';
   const uploads: UploadedArtwork[] = design.decorations.filter((d) => d.kind === 'upload').map((d) => ({ id: d.id, name: d.name, dataUrl: d.value }));
 
@@ -209,8 +218,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
       setSaved(result);
       if (sandboxOrder && result.token) {
         try {
-          await openTestCheckout(result.token);
-          return;
+          setStripeUrl(await openTestCheckout(result.token));
         } catch {
           // Resume the same payment from the saved order. Never resubmit to get a URL.
           setSaved({ ...result, message: 'Test order saved. Check payment status to resume checkout.' });
@@ -237,21 +245,51 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     <div className="modal-backdrop" onMouseDown={close}>
       <div className="order-modal checkout-modal" role="dialog" aria-modal="true" aria-labelledby="ucdl-checkout-title" onMouseDown={(e) => e.stopPropagation()}>
         <button type="button" className="modal-close" aria-label="Close" onClick={close} disabled={busy}>×</button>
-        {phase === 'done' && saved ? (
+        {!user && phase === 'form' ? (
+          <form onSubmit={async event => {
+            event.preventDefault();
+            if (loginBusy || loading) return;
+            const form = new FormData(event.currentTarget);
+            setLoginBusy(true);
+            setLoginError('');
+            try {
+              // The global signIn helper navigates to /products. Keep the editor mounted here.
+              const { error } = await supabase.auth.signInWithPassword({
+                email: String(form.get('email')).trim(), password: String(form.get('password')),
+              });
+              if (error) setLoginError('Sign-in failed. Check your email and password and try again.');
+            } catch {
+              setLoginError('Connection interrupted. Your design is still here. Please try again.');
+            } finally {
+              setLoginBusy(false);
+            }
+          }}>
+            <span className="eyebrow">DESIGN LAB</span>
+            <h2 id="ucdl-checkout-title">Sign in to continue</h2>
+            <p>{loading ? 'Checking your session…' : 'You’re not signed in. Your design will stay here while you sign in.'}</p>
+            <fieldset className="checkout-fields" disabled={loading || loginBusy}>
+              <label>Email<input name="email" type="email" autoComplete="username" required /></label>
+              <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+            </fieldset>
+            {loginError && <p className="checkout-problem" role="alert">{loginError}</p>}
+            <button className="solid-btn modal-primary" disabled={loading || loginBusy}>{loginBusy ? 'SIGNING IN…' : 'SIGN IN & CONTINUE'}</button>
+          </form>
+        ) : phase === 'done' && saved ? (
           <div className="checkout-done" role="status">
             <span className="eyebrow">{sandboxOrder ? 'TEST ORDER · NO PRODUCTION' : 'ORDER RECEIVED'}</span>
             <h2 id="ucdl-checkout-title">Thank you — your order is in</h2>
             <p>Your order number</p>
             <strong className="order-number">{saved.orderNumber}</strong>
-            <p>{saved.message}</p>
+            <p>{stripeUrl ? 'Your order is saved. Complete payment securely in a separate tab.' : saved.message}</p>
+            {stripeUrl && <a className="solid-btn modal-primary" href={stripeUrl} target="_blank" rel="noopener noreferrer">OPEN STRIPE IN A NEW TAB ↗</a>}
             {sandboxOrder ? saved.token
-              ? <a href={`/pay#${saved.token}`}>Check status and resume test checkout</a>
+              ? <a target={window.self !== window.top ? "_blank" : "_self"} rel="noopener noreferrer" href={`/pay#${saved.token}`}>Check status and resume test checkout</a>
               : <p>Review ID {saved.orderId}</p>
               : <p>Our team will confirm artwork, sizing and delivery with you before any payment is taken.</p>}
             <button type="button" className="solid-btn modal-primary" onClick={onClose}>DONE</button>
           </div>
         ) : (
-          <form ref={formRef} onSubmit={submit} noValidate>
+          <form key="order" ref={formRef} onSubmit={submit} noValidate>
             <span className="eyebrow">{sandboxOrder ? 'TEST ONLY · NO CHARGE OR FULFILLMENT' : 'YOUR BUILD'}</span>
             <h2 id="ucdl-checkout-title">{sandboxOrder ? 'Place a test order' : 'Place your order'}</h2>
             <div className="order-summary">
@@ -305,7 +343,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
             {problem && <p className="checkout-problem" role="alert">{problem}</p>}
             <button type="submit" className="solid-btn modal-primary" disabled={busy} aria-busy={busy}>
               {busy && <i className="checkout-spinner" aria-hidden="true" />}
-              {phase === 'preparing' ? 'PREPARING YOUR ORDER…' : phase === 'sending' ? 'SENDING YOUR ORDER…' : failedOnce ? 'TRY AGAIN' : sandboxOrder ? (orderType === 'standard' && total * 100 <= 99999999 ? 'CONTINUE TO STRIPE TEST' : 'REQUEST TEST REVIEW') : 'PLACE ORDER'}
+              {phase === 'preparing' ? 'PREPARING YOUR ORDER…' : phase === 'sending' ? (saved ? 'OPENING STRIPE…' : 'SAVING YOUR ORDER…') : failedOnce ? 'TRY AGAIN' : sandboxOrder ? (orderType === 'standard' && total * 100 <= 99999999 ? 'CONTINUE TO STRIPE TEST' : 'REQUEST TEST REVIEW') : 'PLACE ORDER'}
             </button>
             <small>{sandboxOrder ? 'Standard orders open Stripe test checkout. Customization lists and large totals require review. Use test data only.' : 'No payment is collected now. Trying again never creates a second order.'}</small>
           </form>
