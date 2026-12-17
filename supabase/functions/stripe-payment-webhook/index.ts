@@ -1,3 +1,4 @@
+import { flushTestMail } from '../submit-design-order/notifications.ts';
 import { adminClient, corsHeaders, json, Stripe, testStripe } from '../_shared/payments/runtime.ts';
 import { eventState, type Payment, type SessionEvent } from '../_shared/payments/model.ts';
 const SUPPORTED = new Set(['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed', 'checkout.session.expired']);
@@ -15,7 +16,7 @@ Deno.serve(async req => {
   } catch {
     return json({ error: 'Invalid Stripe signature or test configuration.' }, 400);
   }
-  if (event.livemode) return json({ error: 'Live events are disabled.' }, 400);
+  if (event.livemode !== false) return json({ error: 'Live events are disabled.' }, 400);
   if (!SUPPORTED.has(event.type)) return json({ received: true });
   try {
     const session = event.data.object as unknown as SessionEvent;
@@ -24,6 +25,7 @@ Deno.serve(async req => {
     const admin = adminClient();
     const found = await admin.from('order_payments').select('*').eq('id', paymentId).maybeSingle();
     if (found.error || !found.data) return json({ error: 'Payment reference not ready. Retry delivery.' }, 500);
+    if (!found.data.stripe_session_id) return json({ error: 'Session not yet stored. Retry delivery.' }, 503);
     let state;
     try { state = eventState(event.type, session, found.data as Payment); }
     catch { return json({ error: 'Payment event does not match the approved order.' }, 400); }
@@ -34,6 +36,10 @@ Deno.serve(async req => {
       p_state: state,
     });
     if (result.error) return json({ error: 'Payment confirmation could not be saved. Retry delivery.' }, 500);
+    // Repeat deliveries retry unsent mail even when the RPC has already seen the event.
+    if (state === 'paid' && found.data.design_order_id) {
+      await flushTestMail(admin, found.data.design_order_id);
+    }
     return json({ received: true });
   } catch {
     return json({ error: 'Payment confirmation is temporarily unavailable.' }, 500);

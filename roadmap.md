@@ -41,3 +41,12 @@
 - [ ] Authorize payment operator — waiting for the owner's existing account email.
 - [ ] Configure Stripe test webhook signing secret — waiting for endpoint deployment and owner's Stripe configuration.
 - [ ] Future stage (not part of current payment rollout): school sign-in and individual student shares, e.g. 100 hoodies at AED 120, each student pays AED 120.
+
+
+## Preview-only Design Lab Stripe checkout
+- [x] Reuse existing validation, private files, manual approval, hosted AED checkout and signed event processing.
+- [x] Isolate test orders and restrict test emails to the approved inbox. See [setup and verification](docs/design-lab-sandbox.md).
+- [x] Check types, build, server tests, browser flow with intercepted services and a disposable PostgreSQL database.
+- [ ] Owner-side verified Auth grants and approved backend deployment.
+- [ ] Confirm webhook destination, test inbox delivery and stored statuses against the connected Stripe sandbox and external Supabase project.
+- Publication and live payments remain out of scope.

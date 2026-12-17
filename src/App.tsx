@@ -56,7 +56,7 @@ function PageViewTracker() {
   
   useEffect(() => {
     // Private payment capabilities must never enter analytics page-location payloads.
-    if (location.pathname === '/pay' || location.pathname === '/payments') return;
+    if (location.pathname.startsWith('/pay/') || location.pathname === '/pay' || location.pathname === '/payments') return;
     // Safe check for gtag function existence
     if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
       window.gtag('event', 'page_view', {
@@ -214,6 +214,8 @@ const App = () => {
                   <FairgreenPortalDemo />
                 </Suspense>
               } />
+              <Route path="/pay/success" element={<Suspense fallback={<PageLoader />}><PayOrder /></Suspense>} />
+              <Route path="/pay/cancel" element={<Suspense fallback={<PageLoader />}><PayOrder /></Suspense>} />
               <Route path="/pay" element={<Suspense fallback={<PageLoader />}><PayOrder /></Suspense>} />
               <Route path="/payments" element={<Suspense fallback={<PageLoader />}><Payments /></Suspense>} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

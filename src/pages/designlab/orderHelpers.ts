@@ -1,3 +1,9 @@
+import { supabase } from "@/integrations/supabase/client";
+
+// Unknown and development hosts always use the test protocol. Only the
+// configured preview can pass the server's independent origin + operator gate.
+export const sandboxOrder = !["https://uniformconnectuae.com", "https://www.uniformconnectuae.com"].includes(window.location.origin);
+
 // Checkout helpers for the Design Lab. The order itself is validated, priced and saved by the
 // submit-design-order function; these checks only give the customer an early, friendly answer.
 
@@ -52,16 +58,12 @@ const newUuid = (): string => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 };
 
-const hash = (input: string): string => {
-  let a = 5381;
-  let b = 52711;
-  for (let i = 0; i < input.length; i++) {
-    const code = input.charCodeAt(i);
-    a = (a * 33) ^ code;
-    b = (b * 33) ^ code;
-  }
-  return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}${input.length.toString(36)}`;
+const hash = async (input: string) => {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input)));
+  return Array.from(bytes, n => n.toString(16).padStart(2, "0")).join("");
 };
+
+const attempts = new Map<string, string>();
 
 const SUBMISSION_KEY = "uc-designlab-submission";
 
@@ -69,17 +71,19 @@ const SUBMISSION_KEY = "uc-designlab-submission";
  * One id per distinct order. Retrying the same order (after an error, a timeout or a page
  * reload) reuses its id, so the server can never save it twice. A changed order gets a new id.
  */
-export function submissionIdFor(orderContent: string): string {
-  const fingerprint = hash(orderContent);
+export async function submissionIdFor(orderContent: string): Promise<string> {
+  const fingerprint = await hash(orderContent);
+  const storageKey = sandboxOrder ? SUBMISSION_KEY + "-test-" + fingerprint : SUBMISSION_KEY;
   try {
-    const saved = JSON.parse(sessionStorage.getItem(SUBMISSION_KEY) ?? "null") as { fingerprint?: string; id?: string } | null;
+    const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null") as { fingerprint?: string; id?: string } | null;
     if (saved?.fingerprint === fingerprint && saved.id) return saved.id;
   } catch {
     // Unreadable storage: fall through to a new id.
   }
-  const id = newUuid();
+  const id = attempts.get(fingerprint) ?? newUuid();
+  attempts.set(fingerprint, id);
   try {
-    sessionStorage.setItem(SUBMISSION_KEY, JSON.stringify({ fingerprint, id }));
+    sessionStorage.setItem(storageKey, JSON.stringify({ fingerprint, id }));
   } catch {
     // Storage unavailable: the id still lasts for this attempt.
   }
@@ -87,6 +91,7 @@ export function submissionIdFor(orderContent: string): string {
 }
 
 export function clearSubmissionId() {
+  attempts.clear();
   try {
     sessionStorage.removeItem(SUBMISSION_KEY);
   } catch {
@@ -158,7 +163,7 @@ export type OrderPayload = {
 };
 
 export type OrderResult =
-  | { kind: "saved"; orderNumber: string; message: string }
+  | { kind: "saved"; orderNumber: string; message: string; token?: string; orderId?: string }
   | { kind: "invalid"; message: string; fields: Record<string, string> }
   | { kind: "retry"; message: string };
 
@@ -167,7 +172,7 @@ const RETRY_MESSAGE = "We could not reach the order desk. Your details are still
 /** Sends the order. Safe to call again with the same payload: the submission id prevents duplicates. */
 export async function sendDesignOrder(payload: OrderPayload, files: { pdf: Blob; csv: File | null; artwork: File[] }): Promise<OrderResult> {
   const form = new FormData();
-  form.append("payload", JSON.stringify(payload));
+  form.append(sandboxOrder ? "sandbox_payload" : "payload", JSON.stringify(payload));
   form.append("pdf", files.pdf, "production.pdf");
   if (files.csv) form.append("csv", files.csv, "customization.csv");
   files.artwork.forEach((file) => form.append("artwork", file, file.name));
@@ -176,17 +181,22 @@ export async function sendDesignOrder(payload: OrderPayload, files: { pdf: Blob;
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
+    const access = sandboxOrder ? (await supabase.auth.getSession()).data.session?.access_token : key;
+    if (!access) return { kind: "retry", message: "Sign in as an authorized test operator at /auth before submitting." };
     const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/submit-design-order`, {
       method: "POST",
-      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      headers: { apikey: key, Authorization: `Bearer ${access}` },
       body: form,
       signal: controller.signal,
     });
     const data = (await response.json().catch(() => null)) as
-      | { success?: boolean; order_number?: string; message?: string; error?: string; fields?: Record<string, string> }
+      | { success?: boolean; token?: string; test?: boolean; order_id?: string; order_number?: string; message?: string; error?: string; fields?: Record<string, string> }
       | null;
     if (response.ok && data?.success && data.order_number) {
-      return { kind: "saved", orderNumber: data.order_number, message: data.message ?? "Your order is saved." };
+      if (sandboxOrder && (data.test !== true || (data.token != null && !/^[a-f0-9]{64}$/.test(data.token)))) {
+        return { kind: "retry", message: "Could not verify the sandbox response." };
+      }
+      return { kind: "saved", token: data.token, orderId: data.order_id, orderNumber: data.order_number, message: data.message ?? "Your order is saved." };
     }
     if (response.status === 400 && data?.error === "validation_failed") {
       return { kind: "invalid", message: data.message ?? "Please check your order details.", fields: data.fields ?? {} };

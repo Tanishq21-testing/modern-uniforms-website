@@ -1,15 +1,17 @@
 # submit-design-order
 
-Public endpoint for Design Lab orders. It accepts `multipart/form-data`:
+For preview tests use [the sandbox guide](../../../docs/design-lab-sandbox.md). Test orders require a verified operator, use `sandbox_payload` instead of `payload` and have a separate file prefix and email queue.
+
+Public storefront endpoint for Design Lab orders. It accepts `multipart/form-data`:
 
 | Field | Required | Notes |
 |---|---|---|
-| `payload` | yes | JSON: `submission_id` (UUID, reused on every retry of one checkout), `customer` (`school_or_company_name`, `contact_email`, `phone`, `delivery_area`), `product` (`hoodie` or `varsity`), `quantity`, `unit_price`, `total_amount`, `design_config` |
+| `payload` | yes | JSON: `submission_id` (UUID, reused on every retry of one checkout), `customer` (`school_or_company_name`, `contact_email`, `phone`, `delivery_area`), `product` (`hoodie`, `varsity`, `sweater` or `tshirt`), `quantity`, `unit_price`, `total_amount`, `design_config` |
 | `pdf` | yes | Production PDF showing exactly Front, Left, Right and Back, up to 20 MB; an order without it is rejected |
 | `csv` | no | Customization sheet with a `Size` column, up to 1 MB and 5000 rows |
 | `artwork` | no | Up to 10 files (JPG, PNG, HEIC, PDF), 15 MB each |
 
-Files are stored at `design-orders/<order id>/…`. The order row is saved before any email is sent.
+Files are stored at `design-orders/<order id>/<attempt id>/…`. The order row is saved before any email is sent.
 
 ## Backend it needs (create from the main project, not from a draft)
 

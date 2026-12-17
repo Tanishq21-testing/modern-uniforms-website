@@ -21,7 +21,7 @@ export function resolveSender(configuredEmail?: string | null, configuredName?: 
   return `${name} <${onVerifiedDomain ? email : DEFAULT_SENDER_EMAIL}>`;
 }
 
-export type EmailArgs = { to: string[]; subject: string; html: string; replyTo?: string };
+export type EmailArgs = { to: string[]; subject: string; html: string; replyTo?: string; idempotencyKey?: string };
 export type EmailDeps = { fetch: typeof fetch; env: (name: string) => string | undefined };
 
 const realDeps: EmailDeps = { fetch: (input, init) => fetch(input, init), env: (name) => Deno.env.get(name) };
@@ -33,7 +33,7 @@ export async function sendEmail(args: EmailArgs, deps: EmailDeps = realDeps): Pr
   try {
     const res = await deps.fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      headers: { ...(args.idempotencyKey ? { "Idempotency-Key": args.idempotencyKey } : {}), Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from: resolveSender(deps.env("RESEND_FROM_EMAIL"), deps.env("RESEND_FROM_NAME")),
         to: args.to,
