@@ -16,8 +16,8 @@ export default function Payments() {
   const { user, loading } = useAuth();
   const client = useQueryClient();
   const [source, setSource] = useState('design_orders');
-  const [orderId, setOrderId] = useState('');
-  const [kind, setKind] = useState('individual');
+  const [orderId, setOrderId] = useState(() => new URLSearchParams(window.location.search).get('design') || '');
+  const [kind, setKind] = useState(orderId ? 'group' : 'individual');
   const [review, setReview] = useState<Review | null>(null);
   const [link, setLink] = useState('');
   const [error, setError] = useState('');

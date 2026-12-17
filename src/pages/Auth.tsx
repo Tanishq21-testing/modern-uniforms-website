@@ -14,7 +14,7 @@ const Auth = () => {
   const { user, signIn, signUp, loading } = useAuth();
 
   if (user) {
-    return <Navigate to="/products" />;
+    return <Navigate to="/account" />;
   }
 
   const handleSignIn = async (e: React.FormEvent) => {
@@ -33,7 +33,7 @@ const Auth = () => {
         <CardHeader className="space-y-1">
           <CardTitle className="text-2xl font-bold text-center">Account Access</CardTitle>
           <CardDescription className="text-center">
-            Access your company's exclusive products
+            Manage your orders, designs and company products
           </CardDescription>
         </CardHeader>
         <Tabs defaultValue="signin">

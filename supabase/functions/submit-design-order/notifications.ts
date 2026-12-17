@@ -10,6 +10,7 @@ const money = (n: number) => `AED ${Number(n).toLocaleString("en-AE")}`;
 type NotificationStatus = "pending" | "sent" | "admin_failed" | "customer_failed" | "failed";
 
 export type OrderRow = {
+  customer_id?: string | null;
   id: string;
   is_test: boolean;
   test_owner: string | null;

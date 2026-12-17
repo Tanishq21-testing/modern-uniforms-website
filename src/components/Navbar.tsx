@@ -101,6 +101,9 @@ const Navbar = () => {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem asChild>
+                  <Link to="/account" className="w-full cursor-pointer">My Orders &amp; Profile</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
                   <Link to="/products" className="w-full cursor-pointer">My Products</Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleSignOut} className="cursor-pointer">
@@ -198,7 +201,10 @@ const Navbar = () => {
                 </Link>
                 {user ? (
                   <>
-                    <Link 
+                    <Link to="/account" onClick={() => setIsMobileMenuOpen(false)}>
+                      <Button variant="outline" className="w-full">My Orders &amp; Profile</Button>
+                    </Link>
+                    <Link
                       to="/products"
                       onClick={() => setIsMobileMenuOpen(false)}
                     >

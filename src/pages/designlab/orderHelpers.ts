@@ -181,8 +181,8 @@ export async function sendDesignOrder(payload: OrderPayload, files: { pdf: Blob;
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const access = sandboxOrder ? (await supabase.auth.getSession()).data.session?.access_token : key;
-    if (!access) return { kind: "retry", message: "Sign in as an authorized test operator at /auth before submitting." };
+    const access = (await supabase.auth.getSession()).data.session?.access_token;
+    if (!access) return { kind: "retry", message: "Please sign in again to continue with your design." };
     const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/submit-design-order`, {
       method: "POST",
       headers: { apikey: key, Authorization: `Bearer ${access}` },

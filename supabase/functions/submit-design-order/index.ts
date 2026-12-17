@@ -175,6 +175,19 @@ Deno.serve(async (req) => {
     if (!validated.ok) return invalid(validated.errors);
     const order = validated.value;
     const orderId = order.submission_id;
+    let customerId: string | null = operator?.user.id ?? null;
+    if (!sandbox) {
+      // Never associate an order by its editable delivery email or a client-supplied UID.
+      const jwt = req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+      if (jwt && jwt !== req.headers.get('apikey')) {
+        const auth = createClient(supabaseUrl, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false } });
+        const { data: { user }, error } = await auth.auth.getUser(jwt);
+        if (error || !user?.email_confirmed_at || user.is_anonymous) return json({ message: 'Please verify your account and sign in.' }, 403);
+        customerId = user.id;
+      }
+      // Older anonymous storefront submissions remain unclaimed.
+      if (!customerId && order.design_config.pricing_version !== undefined) return json({ message: 'Please sign in.' }, 401);
+    }
 
     // Separate object prefixes keep simultaneous retries from overwriting or
     // deleting the winning order's files.
@@ -234,6 +247,9 @@ Deno.serve(async (req) => {
       fingerprint = await hashToken(JSON.stringify([order, hashes]));
     }
     async function finish(row: OrderRow, duplicate: boolean) {
+      if (!operator && (row.is_test || (row.customer_id ?? null) !== customerId)) {
+        return json({ message: 'Order unavailable.' }, 409);
+      }
       if (!operator) return duplicate ? handleExisting(admin, row) : orderResponse(await notify(admin, row, "pending"), false);
       if (!row.is_test || row.test_owner !== operator.user.id || row.test_fingerprint !== fingerprint ||
           row.direct_token_hash !== (token ? await hashToken(token) : null)) {
@@ -272,6 +288,7 @@ Deno.serve(async (req) => {
         .from("design_orders")
         .insert({
           id: orderId,
+          customer_id: customerId,
           order_number: (sandbox ? "TEST-" : "") + generateOrderNumber(),
           status: sandbox ? (token ? "test_awaiting_payment" : "test_review") : "new",
           ...(operator ? { is_test: true, test_owner: operator.user.id, test_fingerprint: fingerprint,

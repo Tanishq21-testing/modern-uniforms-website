@@ -65,6 +65,8 @@ const TEMPLATE_HREF = '/templates/uniform-customization-template.csv';
 
 export default function OrderCheckout({ design, productCode, productName, unitPrice, total, originals, renderView, onClose }: Props) {
   const { user, loading } = useAuth();
+  const [register, setRegister] = useState(false);
+  const [confirmation, setConfirmation] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [stripeUrl, setStripeUrl] = useState('');
@@ -182,7 +184,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     };
     // The same order always gets the same id, so a retry can never be saved twice.
     const submissionId = await submissionIdFor(
-      JSON.stringify({ order, csv: customized ? csv.text : null, artwork: uploads.map((u) => [u.name, u.dataUrl]) }),
+      JSON.stringify({ account: user?.id, order, csv: customized ? csv.text : null, artwork: uploads.map((u) => [u.name, u.dataUrl]) }),
     );
 
     let pdf: Blob;
@@ -255,10 +257,23 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
             setLoginError('');
             try {
               // The global signIn helper navigates to /products. Keep the editor mounted here.
-              const { error } = await supabase.auth.signInWithPassword({
-                email: String(form.get('email')).trim(), password: String(form.get('password')),
-              });
-              if (error) setLoginError('Sign-in failed. Check your email and password and try again.');
+              const credentials = { email: String(form.get('email')).trim(), password: String(form.get('password')) };
+              if (register) {
+                const { data, error } = await supabase.auth.signUp({
+                  ...credentials, options: {
+                    data: { full_name: String(form.get('full_name')).trim() },
+                    emailRedirectTo: window.location.origin + '/account',
+                  },
+                });
+                if (error) setLoginError(error.message);
+                else if (!data.session) {
+                  setConfirmation(true);
+                  setRegister(false);
+                }
+              } else {
+                const { error } = await supabase.auth.signInWithPassword(credentials);
+                if (error) setLoginError('Sign-in failed. Check your email and password and try again.');
+              }
             } catch {
               setLoginError('Connection interrupted. Your design is still here. Please try again.');
             } finally {
@@ -266,14 +281,19 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
             }
           }}>
             <span className="eyebrow">DESIGN LAB</span>
-            <h2 id="ucdl-checkout-title">Sign in to continue</h2>
+            <h2 id="ucdl-checkout-title">{register ? 'Create your account' : 'Sign in to continue'}</h2>
+            {confirmation && <p role="status">Check your inbox for the confirmation link. Open it in another tab, then return here to continue with your design.</p>}
             <p>{loading ? 'Checking your session…' : 'You’re not signed in. Your design will stay here while you sign in.'}</p>
             <fieldset className="checkout-fields" disabled={loading || loginBusy}>
+              {register && <label>Full name<input name="full_name" maxLength={100} autoComplete="name" required /></label>}
               <label>Email<input name="email" type="email" autoComplete="username" required /></label>
-              <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+              <label>Password<input name="password" key={String(register)} type="password" autoComplete={register ? 'new-password' : 'current-password'} required /></label>
             </fieldset>
             {loginError && <p className="checkout-problem" role="alert">{loginError}</p>}
-            <button className="solid-btn modal-primary" disabled={loading || loginBusy}>{loginBusy ? 'SIGNING IN…' : 'SIGN IN & CONTINUE'}</button>
+            <button className="solid-btn modal-primary" disabled={loading || loginBusy}>{loginBusy ? 'PLEASE WAIT…' : register ? 'CREATE ACCOUNT' : 'SIGN IN & CONTINUE'}</button>
+            <button type="button" className="uc-auth-toggle" disabled={loginBusy} onClick={() => {
+              setLoginError(''); setConfirmation(false); setRegister(!register);
+            }}>{register ? 'Already registered? Sign in' : 'New to UniformConnect? Sign up'}</button>
           </form>
         ) : phase === 'done' && saved ? (
           <div className="checkout-done" role="status">

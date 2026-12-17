@@ -24,6 +24,7 @@ const ContactUs = lazy(() => import("./pages/ContactUs"));
 const Services = lazy(() => import("./pages/Services"));
 const Clients = lazy(() => import("./pages/Clients"));
 const School = lazy(() => import("./pages/School"));
+const Portal = lazy(() => import("./pages/Portal"));
 const Auth = lazy(() => import("./pages/Auth"));
 const Products = lazy(() => import("./pages/Products"));
 const PayOrder = lazy(() => import("./pages/PayOrder"));
@@ -56,6 +57,7 @@ function PageViewTracker() {
   
   useEffect(() => {
     // Private payment capabilities must never enter analytics page-location payloads.
+    if (/^\/(admin|account)(\/|$)/.test(location.pathname)) return;
     if (location.pathname.startsWith('/pay/') || location.pathname === '/pay' || location.pathname === '/payments') return;
     // Safe check for gtag function existence
     if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
@@ -178,6 +180,8 @@ const App = () => {
                   <School />
                 </Suspense>
               } />
+              <Route path="/admin/:section?/:id?" element={<Suspense fallback={<PageLoader />}><Portal admin /></Suspense>} />
+              <Route path="/account/:section?/:id?" element={<Suspense fallback={<PageLoader />}><Portal /></Suspense>} />
               <Route path="/auth" element={
                 <Suspense fallback={<PageLoader />}>
                   <Auth />

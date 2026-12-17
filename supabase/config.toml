@@ -19,3 +19,6 @@ verify_jwt = false
 
 [functions.stripe-payment-webhook]
 verify_jwt = false
+
+[functions.order-portal]
+verify_jwt = false

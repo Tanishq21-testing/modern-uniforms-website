@@ -8,13 +8,30 @@ create table public.orders (id uuid primary key);
 \i supabase/migrations/20261216200136_0564246e-a850-4d87-b0d7-bd8037868a10.sql
 \i supabase/migrations/20261216200152_8f629f6c-7073-46fd-8ff5-3c54ab870e22.sql
 \i supabase/migrations/20261217010000_design_lab_sandbox.sql
+create schema auth;
+create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, deleted_at timestamptz,
+  banned_until timestamptz, raw_user_meta_data jsonb, phone text, created_at timestamptz default now());
+create table public.companies(id uuid primary key,name text);
+create table public.profiles(id uuid primary key,company_id uuid);
+create table public.schools(id uuid primary key,name text,created_at timestamptz);
+\i supabase/migrations/20261217130000_order_portal.sql
 do $$
 declare
+  a uuid := gen_random_uuid();
+  other_user uuid := gen_random_uuid();
+  snapshot jsonb;
   u uuid := gen_random_uuid();
   d uuid := gen_random_uuid();
   m uuid := gen_random_uuid();
   p uuid;
 begin
+  insert into auth.users(id,email,email_confirmed_at) values
+    (a,'admin@example.invalid',now()),(u,'owner@example.invalid',now()),(other_user,'test@example.invalid',now());
+  insert into public.portal_admins(user_id) values(a);
+  assert not has_function_privilege('authenticated','public.order_portal(uuid,boolean,uuid,text,text)','execute');
+  assert not has_table_privilege('authenticated','public.portal_orders','select');
+  assert not has_table_privilege('anon','public.portal_admins','insert');
+  assert not has_table_privilege('authenticated','public.order_journal','insert');
   assert not has_table_privilege('authenticated','public.payment_operators','INSERT');
   assert not has_table_privilege('anon','public.design_test_mail','SELECT');
   insert into public.payment_operators(user_id) values(u);
@@ -26,6 +43,30 @@ begin
     (m,'TEST-2','test_review','Test','test@example.invalid','0000000','Dubai',
     'H2001','Hoodie',25,120,3000,'{}','test.pdf',true,u,'two',null);
   insert into public.design_orders select * from public.design_orders where id=d on conflict do nothing;
+  assert jsonb_array_length(public.order_portal(other_user,false)->'orders')=0;
+  assert jsonb_array_length(public.order_portal(u,false)->'orders')=2;
+  assert jsonb_array_length(public.order_portal(a,true)->'people')=3;
+  assert jsonb_array_length(public.order_portal(u,false)->'people')=1;
+  begin
+    perform public.order_portal(other_user,false,d);
+    raise exception 'Contact email matched someone else’s order';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.order_portal(u,true);
+    raise exception 'Operator gained admin';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.order_portal(u,false,d,'production');
+    raise exception 'Customer wrote status';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.order_portal(a,true,d,'paid');
+    raise exception 'Admin forged payment';
+  exception when raise_exception then if sqlerrm <> 'Invalid stage' then raise; end if; end;
+  perform public.order_portal(a,true,d,null,'Internal only');
+  assert public.order_portal(u,false,d)->>'notes' is null;
+  assert public.order_portal(a,true,d)#>>'{notes,0,body}'='Internal only';
+  assert public.order_portal(u,false,d)->>'paid_at' is null;
   assert (select count(*)=1 from public.order_payments);
   assert (select count(*)=4 from public.design_test_mail);
   select id into strict p from public.order_payments where design_order_id=d and amount_minor=300000;
@@ -41,6 +82,25 @@ begin
   perform public.apply_stripe_payment_event('late',p,'checkout.session.expired','cs_test_1',300000,'aed',null,'expired');
   assert (select status='paid' from public.order_payments where id=p);
   assert (select status='test_paid' from public.design_orders where id=d);
+  snapshot := public.order_portal(u,false,d);
+  assert snapshot->>'paid_at' is not null and snapshot->>'reference'='pi_1';
+  assert (snapshot->>'review')::boolean=false;
+  perform public.order_portal(a,true,d,'production');
+  begin
+    perform public.order_portal(a,true,d,'delivered');
+    raise exception 'Skipped quality check';
+  exception when raise_exception then if sqlerrm <> 'Invalid stage' then raise; end if; end;
+  perform public.order_portal(a,true,d,'quality');
+  perform public.order_portal(a,true,d,'dispatched');
+  perform public.order_portal(a,true,d,'delivered');
+  assert public.order_portal(u,false,d)#>>'{stages,delivered}' is not null;
+  assert (select status='test_paid' from public.design_orders where id=d);
+  update auth.users set email_confirmed_at=null where id=a;
+  begin
+    perform public.order_portal(a,true);
+    raise exception 'Unverified admin';
+  exception when insufficient_privilege then null; end;
+  update auth.users set email_confirmed_at=now() where id=a;
   assert (select count(*)=1 from public.design_test_mail where kind='paid');
   assert (select count(*)=2 from public.stripe_payment_events);
   begin
@@ -53,6 +113,15 @@ begin
   update public.order_payments set status='pending', stripe_session_id='cs_test_2' where id=p;
   perform public.apply_stripe_payment_event('fail',p,'checkout.session.async_payment_failed','cs_test_2',300000,'aed','pi_2','failed');
   assert (select status='test_failed' from public.design_orders where id=m);
+  assert public.order_portal(u,false,m)->>'reviewed_at' is not null;
+  assert public.order_portal(u,false,m)->>'paid_at' is null;
+  perform public.order_portal(a,true,m,'cancelled');
+  assert public.order_portal(u,false,m)#>>'{stages,cancelled}' is not null;
+  begin
+    insert into public.order_payments(design_order_id,order_number,order_kind,amount_minor,approved_by,token_hash)
+    values(m,'TEST-2','group',300000,u,repeat('c',64));
+    raise exception 'Cancelled payment reopened';
+  exception when raise_exception then if sqlerrm <> 'Order cancelled' then raise; end if; end;
   assert not exists (select from public.design_test_mail where design_order_id=m and kind='paid');
 end $$;
 rollback;
