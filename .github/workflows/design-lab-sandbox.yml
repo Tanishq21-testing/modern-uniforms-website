@@ -47,3 +47,5 @@ jobs:
           sudo systemctl start postgresql
           sudo -u postgres createdb uc_test
           sudo -u postgres psql -d uc_test -X -v ON_ERROR_STOP=1 -f supabase/tests/sandbox.sql
+          sudo -u postgres createdb uc_live
+          sudo -u postgres psql -d uc_live -X -v ON_ERROR_STOP=1 -f supabase/tests/live.sql

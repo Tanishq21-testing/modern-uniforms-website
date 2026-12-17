@@ -50,3 +50,14 @@
 - [ ] Owner-side verified Auth grants and approved backend deployment.
 - [ ] Confirm webhook destination, test inbox delivery and stored statuses against the connected Stripe sandbox and external Supabase project.
 - Publication and live payments remain out of scope.
+
+
+## Live Stripe payments on uniformconnectuae.com (17 Dec 2026)
+- [x] Payment records accept live payments; real orders take live payments only, test orders test payments only (throwaway-database checks passed, existing sandbox checks still pass).
+- [x] Live checkout, private payment page, operator approval and signed live webhook confirmation built on the existing functions; all four functions deployed with live checkout switched off.
+- [x] Live orders keep the normal customer and team emails; a confirmed live payment sends the customer's payment letter and a team notice once each.
+- [x] Checks: 72 function tests passed; 11 browser checks of the live screens passed with Stripe and the order desk replaced by stand-ins; deployed functions report live credentials saved and live checkout off.
+- [x] Owner saved the live Stripe key and live webhook signing secret.
+- [ ] Owner publishes the website (not done automatically).
+- [ ] Switch live checkout on (`UC_LIVE_CHECKOUT=true`) — waits for the owner's go-ahead after publishing.
+- [ ] First real payment to prove the live key's permissions, webhook delivery and payment emails — waits for the switch; needs a real card.
