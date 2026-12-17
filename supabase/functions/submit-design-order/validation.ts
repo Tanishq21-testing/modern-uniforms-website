@@ -45,14 +45,7 @@ export function cleanText(input: string): string {
   return input.normalize("NFKC").replace(CONTROL_CHARS, " ").replace(/\s+/g, " ").trim();
 }
 
-export function escapeHtml(input: unknown): string {
-  return String(input ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+export { escapeHtml } from "../_shared/orders/html.ts";
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 

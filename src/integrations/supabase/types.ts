@@ -583,10 +583,12 @@ export type Database = {
           order_kind: string
           order_number: string
           paid_at: string | null
+          receipt_sent_at: string | null
           status: string
           stripe_payment_intent_id: string | null
           stripe_price_id: string | null
           stripe_session_id: string | null
+          team_notified_at: string | null
           token_hash: string
           updated_at: string
         }
@@ -605,10 +607,12 @@ export type Database = {
           order_kind: string
           order_number: string
           paid_at?: string | null
+          receipt_sent_at?: string | null
           status?: string
           stripe_payment_intent_id?: string | null
           stripe_price_id?: string | null
           stripe_session_id?: string | null
+          team_notified_at?: string | null
           token_hash: string
           updated_at?: string
         }
@@ -626,10 +630,12 @@ export type Database = {
           order_kind?: string
           order_number?: string
           paid_at?: string | null
+          receipt_sent_at?: string | null
           status?: string
           stripe_payment_intent_id?: string | null
           stripe_price_id?: string | null
           stripe_session_id?: string | null
+          team_notified_at?: string | null
           token_hash?: string
           updated_at?: string
         }

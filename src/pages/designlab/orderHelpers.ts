@@ -173,6 +173,8 @@ const RETRY_MESSAGE = "We could not reach the order desk. Your details are still
 export async function sendDesignOrder(payload: OrderPayload, files: { pdf: Blob; csv: File | null; artwork: File[] }): Promise<OrderResult> {
   const form = new FormData();
   form.append(sandboxOrder ? "sandbox_payload" : "payload", JSON.stringify(payload));
+  // Tells the order desk this page can open Stripe. It decides whether a payment is offered.
+  form.append("checkout", "hosted");
   form.append("pdf", files.pdf, "production.pdf");
   if (files.csv) form.append("csv", files.csv, "customization.csv");
   files.artwork.forEach((file) => form.append("artwork", file, file.name));
@@ -196,6 +198,7 @@ export async function sendDesignOrder(payload: OrderPayload, files: { pdf: Blob;
       if (sandboxOrder && (data.test !== true || (data.token != null && !/^[a-f0-9]{64}$/.test(data.token)))) {
         return { kind: "retry", message: "Could not verify the sandbox response." };
       }
+      if (!sandboxOrder && data.token != null && !/^[a-f0-9]{64}$/.test(data.token)) data.token = undefined;
       return { kind: "saved", token: data.token, orderId: data.order_id, orderNumber: data.order_number, message: data.message ?? "Your order is saved." };
     }
     if (response.status === 400 && data?.error === "validation_failed") {

@@ -1,6 +1,6 @@
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
-import { openTestCheckout } from '@/lib/testCheckout';
+import { checkoutReady, openCheckout } from '@/lib/testCheckout';
 // Checkout for the Design Lab: collects the customer's details, builds the four-view
 // production PDF from a hidden copy of the garment, and sends everything to the
 // submit-design-order function. The browser never touches the orders table or bucket.
@@ -70,6 +70,13 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [stripeUrl, setStripeUrl] = useState('');
+  // On the live website, online payment is offered only once the order desk says it is switched on.
+  const [payOnline, setPayOnline] = useState(false);
+  useEffect(() => {
+    let current = true;
+    if (!sandboxOrder) checkoutReady().then(ready => { if (current) setPayOnline(ready); });
+    return () => { current = false; };
+  }, []);
   const [details, setDetails] = useState<CustomerDetails>({ school: '', email: '', phone: '', area: '' });
   const [errors, setErrors] = useState<CustomerErrors>({});
   const [orderType, setOrderType] = useState<OrderType>('standard');
@@ -87,6 +94,8 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     if (user?.email) setDetails(previous => previous.email ? previous : { ...previous, email: user.email! });
   }, [user?.email]);
   const busy = phase === 'preparing' || phase === 'sending';
+  // Orders with a customization list, and very large totals, are always reviewed by the team first.
+  const directPay = payOnline && orderType === 'standard' && total * 100 <= 99999999;
   const uploads: UploadedArtwork[] = design.decorations.filter((d) => d.kind === 'upload').map((d) => ({ id: d.id, name: d.name, dataUrl: d.value }));
 
   const close = () => {
@@ -219,12 +228,12 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     if (result.kind === 'saved') {
       if (!sandboxOrder) clearSubmissionId();
       setSaved(result);
-      if (sandboxOrder && result.token) {
+      if (result.token) {
         try {
-          setStripeUrl(await openTestCheckout(result.token));
+          setStripeUrl(await openCheckout(result.token));
         } catch {
           // Resume the same payment from the saved order. Never resubmit to get a URL.
-          setSaved({ ...result, message: 'Test order saved. Check payment status to resume checkout.' });
+          setSaved({ ...result, message: sandboxOrder ? 'Test order saved. Check payment status to resume checkout.' : 'Your order is saved. Open your payment page below to complete it.' });
         }
       }
       setPhase('done');
@@ -303,9 +312,9 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
             <strong className="order-number">{saved.orderNumber}</strong>
             <p>{stripeUrl ? 'Your order is saved. Complete payment securely in a separate tab.' : saved.message}</p>
             {stripeUrl && <a className="solid-btn modal-primary" href={stripeUrl} target="_blank" rel="noopener noreferrer">OPEN STRIPE IN A NEW TAB ↗</a>}
-            {sandboxOrder ? saved.token
-              ? <a target={window.self !== window.top ? "_blank" : "_self"} rel="noopener noreferrer" href={`/pay#${saved.token}`}>Check status and resume test checkout</a>
-              : <p>Review ID {saved.orderId}</p>
+            {saved.token
+              ? <a target={window.self !== window.top ? "_blank" : "_self"} rel="noopener noreferrer" href={`/pay#${saved.token}`}>{sandboxOrder ? 'Check status and resume test checkout' : 'Check payment status or resume payment'}</a>
+              : sandboxOrder ? <p>Review ID {saved.orderId}</p>
               : <p>Our team will confirm artwork, sizing and delivery with you before any payment is taken.</p>}
             <button type="button" className="solid-btn modal-primary" onClick={onClose}>DONE</button>
           </div>
@@ -364,9 +373,9 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
             {problem && <p className="checkout-problem" role="alert">{problem}</p>}
             <button type="submit" className="solid-btn modal-primary" disabled={busy} aria-busy={busy}>
               {busy && <i className="checkout-spinner" aria-hidden="true" />}
-              {phase === 'preparing' ? 'PREPARING YOUR ORDER…' : phase === 'sending' ? (saved ? 'OPENING STRIPE…' : 'SAVING YOUR ORDER…') : failedOnce ? 'TRY AGAIN' : sandboxOrder ? (orderType === 'standard' && total * 100 <= 99999999 ? 'CONTINUE TO STRIPE TEST' : 'REQUEST TEST REVIEW') : 'PLACE ORDER'}
+              {phase === 'preparing' ? 'PREPARING YOUR ORDER…' : phase === 'sending' ? (saved ? 'OPENING STRIPE…' : 'SAVING YOUR ORDER…') : failedOnce ? 'TRY AGAIN' : sandboxOrder ? (orderType === 'standard' && total * 100 <= 99999999 ? 'CONTINUE TO STRIPE TEST' : 'REQUEST TEST REVIEW') : directPay ? 'CONTINUE TO SECURE PAYMENT' : 'PLACE ORDER'}
             </button>
-            <small>{sandboxOrder ? 'Standard orders open Stripe test checkout. Customization lists and large totals require review. Use test data only.' : 'No payment is collected now. Trying again never creates a second order.'}</small>
+            <small>{sandboxOrder ? 'Standard orders open Stripe test checkout. Customization lists and large totals require review. Use test data only.' : directPay ? 'You will pay securely by card on Stripe. Trying again never creates a second order.' : 'No payment is collected now. Trying again never creates a second order.'}</small>
           </form>
         )}
       </div>

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
+import { liveSite } from '@/lib/testCheckout';
 
 type Person = { id:string; email:string; name?:string; company?:string; phone?:string; verified:boolean; created_at:string };
 type Order = {
@@ -180,7 +181,7 @@ function Management({o}:{o:Detail}) {
   return <Card className="space-y-4 p-5">
     <h2 className="font-semibold">{o.is_test?'Simulated tracking only · No fulfillment':'Manage fulfillment'}</h2>
     {!closed && <div className="flex flex-wrap gap-3">
-      {o.is_test && !active && !o.paid_at && <Button asChild><Link to={'/payments?design='+o.id}>Review &amp; approve payment</Link></Button>}
+      {o.is_test !== liveSite && !active && !o.paid_at && <Button asChild><Link to={'/payments?design='+o.id}>Review &amp; approve payment</Link></Button>}
       {next && (!o.is_test||o.paid_at) && <Button disabled={save.isPending} onClick={()=>save.mutate({stage:next})}>Mark {steps[next].toLowerCase()}</Button>}
       {!active && <Button variant="outline" disabled={save.isPending} onClick={()=>{
         if(window.confirm('Cancel tracking for '+o.order_number+'? This does not refund a payment.')) save.mutate({stage:'cancelled'});

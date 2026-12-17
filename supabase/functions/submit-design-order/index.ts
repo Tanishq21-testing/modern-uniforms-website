@@ -17,9 +17,9 @@ import {
   validateOrderPayload,
   validatePdf,
 } from "./validation.ts";
-import { paymentOperator } from "../_shared/payments/runtime.ts";
+import { liveReady, paymentOperator } from "../_shared/payments/runtime.ts";
 import { directToken, routeTestOrder, storefront, testInbox } from "../_shared/payments/sandbox.ts";
-import { hashToken, checkoutConfigured } from "../_shared/payments/model.ts";
+import { amountMinor, hashToken, checkoutConfigured } from "../_shared/payments/model.ts";
 import { flushTestMail, type OrderRow, signedLinks, summaryTable } from "./notifications.ts";
 import { ADMIN_RECIPIENTS, sendEmail } from "./email.ts";
 
@@ -51,19 +51,21 @@ function notificationMessage(status: NotificationStatus): string {
   }
 }
 
-const orderResponse = (row: OrderRow, duplicate: boolean) =>
+const orderResponse = (row: OrderRow, duplicate: boolean, token: string | null = null) =>
   json({
     success: true,
     duplicate,
+    // Present only when this order can be paid online straight away.
+    ...(token ? { token } : {}),
     order_id: row.id,
     order_number: row.order_number,
     status: row.status,
     notification_status: row.notification_status,
-    message: notificationMessage(row.notification_status),
+    message: token ? "Your order is saved. Continue to secure payment to confirm it." : notificationMessage(row.notification_status),
   });
 
 /** Sends whichever emails are still owed for this order and records the outcome on the row. */
-async function notify(admin: SupabaseClient, row: OrderRow, previous: NotificationStatus): Promise<OrderRow> {
+async function notify(admin: SupabaseClient, row: OrderRow, previous: NotificationStatus, payOnline = false): Promise<OrderRow> {
   const needAdmin = previous !== "customer_failed";
   const needCustomer = previous !== "admin_failed";
   const errors: string[] = [];
@@ -75,7 +77,7 @@ async function notify(admin: SupabaseClient, row: OrderRow, previous: Notificati
       to: ADMIN_RECIPIENTS,
       replyTo: row.contact_email,
       subject: `New Design Lab order ${row.order_number} – ${row.school_or_company_name}`,
-      html: `<h1>New Design Lab order</h1>${summaryTable(row, true)}${await signedLinks(admin, row)}`,
+      html: `<h1>New Design Lab order</h1>${payOnline ? "<p><b>Online payment:</b> the customer was sent to secure card payment. You will get a separate email when the payment is confirmed.</p>" : ""}${summaryTable(row, true)}${await signedLinks(admin, row)}`,
     });
     if (err) {
       adminFailed = true;
@@ -86,7 +88,7 @@ async function notify(admin: SupabaseClient, row: OrderRow, previous: Notificati
     const err = await sendEmail({
       to: [row.contact_email],
       subject: `We received your UniformConnect order ${row.order_number}`,
-      html: `<h1>Thank you for your order</h1><p>We have received your Design Lab order. Our team will confirm artwork, sizing and delivery with you before any payment is taken.</p>${summaryTable(row, false)}<p>Please quote <b>${escapeHtml(row.order_number)}</b> if you contact us.</p><p>UniformConnect</p>`,
+      html: `<h1>Thank you for your order</h1><p>We have received your Design Lab order. ${payOnline ? "Complete your secure online payment to confirm it. Production starts once your payment is received, and we will email you a payment confirmation." : "Our team will confirm artwork, sizing and delivery with you before any payment is taken."}</p>${summaryTable(row, false)}<p>Please quote <b>${escapeHtml(row.order_number)}</b> if you contact us.</p><p>UniformConnect</p>`,
     });
     if (err) {
       customerFailed = true;
@@ -103,11 +105,11 @@ async function notify(admin: SupabaseClient, row: OrderRow, previous: Notificati
 }
 
 /** A repeat of an already-saved submission: never creates a second order, only finishes owed emails. */
-async function handleExisting(admin: SupabaseClient, row: OrderRow): Promise<Response> {
+async function handleExisting(admin: SupabaseClient, row: OrderRow, token: string | null): Promise<Response> {
   if (row.is_test) return json({ message: "Submission conflict." }, 409);
-  if (row.notification_status === "sent") return orderResponse(row, true);
+  if (row.notification_status === "sent") return orderResponse(row, true, token);
   const stalePending = row.notification_status === "pending" && Date.now() - new Date(row.updated_at).getTime() > PENDING_GRACE_MS;
-  if (row.notification_status === "pending" && !stalePending) return orderResponse(row, true);
+  if (row.notification_status === "pending" && !stalePending) return orderResponse(row, true, token);
   // Claim the retry so two repeats cannot both send.
   const { data: claimed } = await admin
     .from("design_orders")
@@ -116,8 +118,8 @@ async function handleExisting(admin: SupabaseClient, row: OrderRow): Promise<Res
     .eq("notification_status", row.notification_status)
     .eq("updated_at", row.updated_at)
     .select("id");
-  if (!claimed || claimed.length === 0) return orderResponse(row, true);
-  return orderResponse(await notify(admin, row, row.notification_status), true);
+  if (!claimed || claimed.length === 0) return orderResponse(row, true, token);
+  return orderResponse(await notify(admin, row, row.notification_status, !!token), true, token);
 }
 
 async function fileBytes(entry: FormDataEntryValue | null): Promise<{ bytes: Uint8Array; name: string } | null> {
@@ -163,6 +165,8 @@ Deno.serve(async (req) => {
       return invalid({ payload: "The order could not be read." });
     }
 
+    // Only a website version that can open Stripe asks for online payment.
+    const wantsCheckout = form.get("checkout") === "hosted";
     const rawPayload = form.get(sandbox ? "sandbox_payload" : "payload");
     if (typeof rawPayload !== "string" || rawPayload.length > 300_000) return invalid({ payload: "Order details are missing." });
     let parsedPayload: unknown;
@@ -246,11 +250,42 @@ Deno.serve(async (req) => {
         .map(async f => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(f.bytes))))));
       fingerprint = await hashToken(JSON.stringify([order, hashes]));
     }
+    // Live website only. A signed-in customer's standard order gets one private payment link once
+    // live checkout is switched on. Orders with a customization list, very large totals and
+    // older website versions keep the manual flow: the team approves before any payment link exists.
+    const livePaymentToken = async (row: OrderRow): Promise<string | null> => {
+      if (sandbox || !wantsCheckout || !customerId || !liveReady()) return null;
+      if (row.customization_row_count !== 0 || row.csv_path || Number(row.total_amount) !== order.total_amount) return null;
+      try {
+        if (routeTestOrder(order.design_config, rowCount, artworkPaths.length, order.quantity, order.total_amount) !== "direct") return null;
+        const live = await directToken(customerId, row.id, serviceKey!, "uc-live-checkout/v1/");
+        const tokenHash = await hashToken(live);
+        // A retry of the same order gets the same link back, never a second payment.
+        const known = await admin.from("order_payments").select("status,environment").eq("token_hash", tokenHash).maybeSingle();
+        if (known.error) return null;
+        if (known.data) return known.data.environment === "live" && ["approved", "pending"].includes(known.data.status) ? live : null;
+        if (!["new", "awaiting_payment"].includes(row.status)) return null;
+        const created = await admin.from("order_payments").insert({
+          design_order_id: row.id, order_number: row.order_number, order_kind: "group",
+          amount_minor: amountMinor(row.total_amount), approval_source: "direct", environment: "live", token_hash: tokenHash,
+        });
+        if (created.error) {
+          console.error(`Order ${row.order_number}: no online payment link (${created.error.code})`);
+          return null;
+        }
+        return live;
+      } catch {
+        return null;
+      }
+    };
     async function finish(row: OrderRow, duplicate: boolean) {
       if (!operator && (row.is_test || (row.customer_id ?? null) !== customerId)) {
         return json({ message: 'Order unavailable.' }, 409);
       }
-      if (!operator) return duplicate ? handleExisting(admin, row) : orderResponse(await notify(admin, row, "pending"), false);
+      if (!operator) {
+        const pay = await livePaymentToken(row);
+        return duplicate ? handleExisting(admin, row, pay) : orderResponse(await notify(admin, row, "pending", !!pay), false, pay);
+      }
       if (!row.is_test || row.test_owner !== operator.user.id || row.test_fingerprint !== fingerprint ||
           row.direct_token_hash !== (token ? await hashToken(token) : null)) {
         return json({ message: "The saved order differs from this submission. Check the order before continuing." }, 409);
