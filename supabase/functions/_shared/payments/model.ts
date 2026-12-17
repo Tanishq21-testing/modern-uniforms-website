@@ -4,7 +4,14 @@ export interface Payment {
   order_number: string; order_kind: 'individual' | 'group'; amount_minor: number;
   currency: string; environment: string; status: PaymentStatus;
   stripe_session_id: string | null; stripe_price_id: string | null;
+  /** Set only for the owner's internal live test, which is never a uniform order. */
+  live_test_id?: string | null; approved_by?: string | null;
 }
+/** The internal live test always charges exactly AED 5.00. */
+export const LIVE_TEST_MINOR = 500;
+/** What a payment pays for: a company order, a Design Lab order or an internal live test. */
+export const subjectId = (p: Pick<Payment, 'order_id' | 'design_order_id' | 'live_test_id'>) =>
+  p.order_id ?? p.design_order_id ?? p.live_test_id ?? null;
 export function amountMinor(value: unknown): number {
   const amount = Number(value);
   const minor = Math.round(amount * 100);
@@ -45,7 +52,7 @@ export function eventState(type: string, session: SessionEvent, payment: Payment
   if ((!live && payment.environment !== 'sandbox') || session.livemode !== live || payment.currency !== 'aed' ||
       !session.id.startsWith(live ? 'cs_live_' : 'cs_test_') || session.id !== payment.stripe_session_id ||
       session.client_reference_id !== payment.id || session.metadata?.payment_id !== payment.id ||
-      session.metadata?.order_id !== (payment.order_id ?? payment.design_order_id) ||
+      session.metadata?.order_id !== subjectId(payment) ||
       session.amount_total !== Number(payment.amount_minor) || session.currency !== 'aed') {
     throw new Error('Payment event mismatch.');
   }

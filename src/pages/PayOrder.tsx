@@ -5,7 +5,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-interface PaymentInfo { order_number: string; order_kind: string; amount_minor: number; currency: string; status: string; environment: string; checkout_ready: boolean }
+interface PaymentInfo { order_number: string; order_kind: string; amount_minor: number; currency: string; status: string; environment: string; checkout_ready: boolean; internal_test?: boolean }
 export default function PayOrder() {
   const location = useLocation();
   const success = location.pathname === '/pay/success';
@@ -32,6 +32,7 @@ export default function PayOrder() {
         {payment.isLoading && valid && <p role="status">Loading approved order…</p>}
         {payment.error && <p role="alert">{payment.error.message}</p>}
         {info && <>
+          {info.internal_test && <p role="note" className="rounded border border-destructive p-3 font-semibold text-destructive">INTERNAL TEST · Real AED 5.00 card payment. Not a uniform order: nothing will be made or delivered.</p>}
           <div className="rounded-lg border p-4 space-y-2"><p>Order <strong>{info.order_number}</strong></p><p>{info.order_kind === 'group' ? 'Group order · Organizer pays the total' : 'Individual payment'}</p><p className="text-3xl font-bold">AED {(info.amount_minor / 100).toFixed(2)}</p></div>
           <p role="status">{info.status === 'paid' ? 'Payment confirmed. Thank you!' : info.status === 'pending' ? 'Awaiting payment confirmation. Returning from checkout alone does not confirm payment.' : ['expired', 'failed', 'revoked'].includes(info.status) ? 'This checkout is no longer available. Please contact the team for a new link.' : info.checkout_ready ? (liveSite ? 'Approved and ready for payment.' : 'Approved and ready for test checkout.') : liveSite ? 'Order approved. Online payment is not available yet.' : 'Order approved. Test checkout is not yet enabled.'}</p>
           {!info.checkout_ready && info.status !== 'paid' && <p role="alert">{liveSite ? 'Online payment is not switched on yet. Our team will contact you about payment.' : 'Test checkout is disabled while payment credentials are being configured.'}</p>}

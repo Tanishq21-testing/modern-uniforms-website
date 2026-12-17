@@ -25,6 +25,8 @@ const liveSecret = () => Deno.env.get('STRIPE_LIVE_WEBHOOK_SECRET') ?? '';
 export const liveConfigured = () => liveCredentials(liveKey(), liveSecret());
 /** Live checkout may start: both live credentials are saved and the owner's switch is on. */
 export const liveReady = () => liveCheckoutReady(liveKey(), liveSecret(), Deno.env.get('UC_LIVE_CHECKOUT'));
+/** The internal AED 5 live test runs only before customer checkout is switched on, and retires itself after. */
+export const liveTestOpen = () => liveConfigured() && !liveReady();
 // Test and live never share a key: the live client refuses a test key and the test client a live key.
 export function stripeFor(mode: Mode) {
   if (mode === 'sandbox') return testStripe();

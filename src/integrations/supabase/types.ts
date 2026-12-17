@@ -579,6 +579,7 @@ export type Database = {
           design_order_id: string | null
           environment: string
           id: string
+          live_test_id: string | null
           order_id: string | null
           order_kind: string
           order_number: string
@@ -603,6 +604,7 @@ export type Database = {
           design_order_id?: string | null
           environment?: string
           id?: string
+          live_test_id?: string | null
           order_id?: string | null
           order_kind: string
           order_number: string
@@ -626,6 +628,7 @@ export type Database = {
           design_order_id?: string | null
           environment?: string
           id?: string
+          live_test_id?: string | null
           order_id?: string | null
           order_kind?: string
           order_number?: string
@@ -652,6 +655,13 @@ export type Database = {
             columns: ["design_order_id"]
             isOneToOne: false
             referencedRelation: "portal_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_payments_live_test_id_fkey"
+            columns: ["live_test_id"]
+            isOneToOne: false
+            referencedRelation: "payment_live_tests"
             referencedColumns: ["id"]
           },
           {
@@ -704,6 +714,34 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      payment_live_tests: {
+        Row: {
+          amount_minor: number
+          contact_email: string
+          created_at: string
+          id: string
+          operator: string
+          order_number: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_minor?: number
+          contact_email: string
+          created_at?: string
+          id?: string
+          operator: string
+          order_number: string
+        }
+        Update: {
+          amount_minor?: number
+          contact_email?: string
+          created_at?: string
+          id?: string
+          operator?: string
+          order_number?: string
+        }
+        Relationships: []
       }
       payment_operators: {
         Row: {

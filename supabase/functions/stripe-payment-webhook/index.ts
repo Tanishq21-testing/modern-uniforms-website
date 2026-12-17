@@ -37,9 +37,10 @@ Deno.serve(async req => {
     });
     if (result.error) return json({ error: 'Payment confirmation could not be saved. Retry delivery.' }, 500);
     // Repeat deliveries retry unsent mail even when the RPC has already seen the event.
-    if (state === 'paid' && found.data.design_order_id) {
-      if (mode === 'live') await sendLivePaidMail(admin, stripeFor('live'), event, paymentId);
-      else await flushTestMail(admin, found.data.design_order_id);
+    if (state === 'paid' && mode === 'live' && (found.data.design_order_id || found.data.live_test_id)) {
+      await sendLivePaidMail(admin, stripeFor('live'), event, paymentId);
+    } else if (state === 'paid' && found.data.design_order_id) {
+      await flushTestMail(admin, found.data.design_order_id);
     }
     return json({ received: true });
   } catch (error) {

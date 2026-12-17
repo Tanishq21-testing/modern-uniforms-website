@@ -28,6 +28,7 @@ create policy mock_profile_read on public.profiles for select to authenticated u
 create table public.schools(id uuid primary key,name text,created_at timestamptz);
 \i supabase/migrations/20261217130000_order_portal.sql
 \i supabase/migrations/20261217104251_f5295f43-7bd0-494b-8dd1-e938091dfe7b.sql
+\i supabase/migrations/20261217111135_df90def9-8b50-4c34-88b0-cd80f1959455.sql
 do $$
 declare
   u uuid := gen_random_uuid();
@@ -123,6 +124,60 @@ begin
   assert (select status from public.design_orders where id=c)='awaiting_payment';
   -- The sandbox order is untouched by all of the above.
   assert (select status from public.design_orders where id=t)='test_review';
+
+  -- Internal AED 5 live test: a live payment of exactly AED 5.00 by a payment operator, never a uniform order.
+  declare
+    x uuid := gen_random_uuid(); stranger uuid := gen_random_uuid(); tp uuid; orders_before bigint;
+  begin
+    select count(*) into orders_before from public.design_orders;
+    insert into public.payment_live_tests(id,order_number,operator,contact_email) values (x,'UC-INTERNAL-TEST-ABC234',u,'owner@example.invalid');
+    refused := false;
+    begin insert into public.payment_live_tests(order_number,operator,contact_email,amount_minor) values ('UC-INTERNAL-TEST-ABC235',u,'o@example.invalid',300000);
+    exception when others then refused := true; end;
+    assert refused, 'internal test with another amount';
+    refused := false;
+    begin insert into public.order_payments(live_test_id,order_number,order_kind,amount_minor,approved_by,token_hash,environment)
+      values (x,'UC-INTERNAL-TEST-ABC234','individual',300000,u,'t-amount','live');
+    exception when others then refused := true; end;
+    assert refused, 'internal test payment with another amount';
+    refused := false;
+    begin insert into public.order_payments(live_test_id,order_number,order_kind,amount_minor,approved_by,token_hash)
+      values (x,'UC-INTERNAL-TEST-ABC234','individual',500,u,'t-sandbox');
+    exception when others then refused := true; end;
+    assert refused, 'internal test as a sandbox payment';
+    refused := false;
+    begin insert into public.order_payments(live_test_id,order_number,order_kind,amount_minor,approved_by,token_hash,environment)
+      values (x,'UC-INTERNAL-TEST-ABC234','individual',500,stranger,'t-stranger','live');
+    exception when others then refused := true; end;
+    assert refused, 'internal test approved by someone else';
+    refused := false;
+    begin insert into public.order_payments(live_test_id,design_order_id,order_number,order_kind,amount_minor,approved_by,token_hash,environment)
+      values (x,c,'UC-INTERNAL-TEST-ABC234','individual',500,u,'t-both','live');
+    exception when others then refused := true; end;
+    assert refused, 'internal test attached to a uniform order';
+    insert into public.order_payments(live_test_id,order_number,order_kind,amount_minor,approved_by,token_hash,environment)
+      values (x,'UC-INTERNAL-TEST-ABC234','individual',500,u,'t-ok','live') returning id into tp;
+    refused := false;
+    begin insert into public.order_payments(live_test_id,order_number,order_kind,amount_minor,approved_by,token_hash,environment)
+      values (x,'UC-INTERNAL-TEST-ABC234','individual',500,u,'t-second','live');
+    exception when unique_violation then refused := true; end;
+    assert refused, 'second payment for one internal test';
+    update public.order_payments set stripe_session_id='cs_live_t', status='pending' where id=tp;
+    refused := false;
+    begin update public.order_payments set status='paid', paid_at=now(), stripe_payment_intent_id='pi_t' where id=tp;
+    exception when others then refused := true; end;
+    assert refused, 'internal test paid without a Stripe event';
+    refused := false;
+    begin update public.order_payments set amount_minor=100 where id=tp;
+    exception when others then refused := true; end;
+    assert refused, 'internal test amount changed';
+    perform public.apply_stripe_payment_event('evt_t',tp,'checkout.session.completed','cs_live_t',500,'aed','pi_t','paid');
+    assert (select status='paid' and paid_at is not null from public.order_payments where id=tp);
+    -- Nothing reached the uniform orders or the production desk.
+    assert (select count(*) from public.design_orders)=orders_before;
+    assert not exists(select from public.portal_orders where order_number like 'UC-INTERNAL-TEST-%');
+    assert not exists(select from public.order_journal where order_id=x);
+  end;
   raise notice 'live payment rules: all checks passed';
 end $$;
 rollback;

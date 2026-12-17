@@ -29,3 +29,13 @@ The live restricted key needs Write on Checkout Sessions and Prices, and Read on
 To stop new live payments, remove the switch. Already-open Stripe pages can still be paid and are still recorded.
 
 Checks without real money: `deno test supabase/functions/{submit-design-order,stripe-payment-webhook}` and `supabase/tests/live.sql` on a disposable database.
+
+## Internal AED 5 live test (temporary)
+
+A real AED 5.00 card payment that proves the live key, Stripe page, signed webhook and both payment emails before customers can pay.
+
+- Only the owner's verified payment operator account can start it and pay it, signed in on the live website at `/payments`. The link alone opens nothing for anyone else.
+- It works only while both live credentials are saved and `UC_LIVE_CHECKOUT` is not `true`; once customer payments are on, it is closed. At most five can be started in 24 hours.
+- It is stored in `payment_live_tests` with a `UC-INTERNAL-TEST-…` reference and linked from `order_payments.live_test_id`. It is never a row in `design_orders`, so it cannot appear for production, delivery or in the order portal.
+- Stripe shows it as `[INTERNAL TEST]` with `internal_test=true` metadata. The tester gets the normal payment letter under an INTERNAL TEST banner; the two team inboxes get `[INTERNAL TEST · DO NOT PRODUCE]`.
+- Customer live checkout stays off throughout. Refund the AED 5 in Stripe afterwards if wanted.

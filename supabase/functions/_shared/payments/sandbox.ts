@@ -14,10 +14,18 @@ export function requestMode(req: Request, testEnabled: string | undefined): 'liv
   return isPreview(req, testEnabled) ? 'sandbox' : null;
 }
 
+const OWNER = 'f885b8bdfd8747b006110b8c84a2ef348578d789e115627a7e5e609a97cdcb1d';
+
+/** The one account allowed to run the internal live test: the owner's own address, verified. */
+export async function internalTester(user: { email?: string | null; email_confirmed_at?: string | null }) {
+  const email = user.email?.trim().toLowerCase();
+  return !!email && !!user.email_confirmed_at && await hashToken(email) === OWNER;
+}
+
 // Pin the owner's approved destination without putting their personal address in Git.
 export async function testInbox(config: string | undefined) {
   const email = config?.trim().toLowerCase();
-  if (!email || await hashToken(email) !== 'f885b8bdfd8747b006110b8c84a2ef348578d789e115627a7e5e609a97cdcb1d') {
+  if (!email || await hashToken(email) !== OWNER) {
     throw new Error('Approved sandbox inbox required');
   }
   return email;
