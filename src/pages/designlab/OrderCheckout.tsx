@@ -168,6 +168,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     let uploadIndex = 0;
     const designConfig = {
       ...design,
+      pricing_version: 2,
       order_type: customized ? 'customized' : 'standard',
       decorations: design.decorations.map((d) => (d.kind === 'upload' ? { ...d, value: `artwork file ${++uploadIndex}`, uploadAlternate: undefined } : d)),
     };

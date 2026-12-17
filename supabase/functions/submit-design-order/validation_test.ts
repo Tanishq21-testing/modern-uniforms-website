@@ -126,3 +126,14 @@ Deno.test("files are checked by content, not by name", () => {
 Deno.test("order numbers are human-readable", () => {
   assert(/^UC-\d{6}-[2-9A-HJ-NP-Z]{5}$/.test(generateOrderNumber()));
 });
+
+Deno.test("only the old manual storefront retains its previous lining price", () => {
+  const decorations = [{ kind: "text", placement: "inside-lining" }];
+  const old = payload({ unit_price: 140, total_amount: 3500, design_config: { decorations } });
+  assert(validateOrderPayload(old, true).ok);
+  assert(!validateOrderPayload(old).ok);
+  const current = payload({ unit_price: 135, total_amount: 3375, design_config: { decorations, pricing_version: 2 } });
+  assert(validateOrderPayload(current, true).ok);
+  assert(validateOrderPayload(current).ok);
+  assert(!validateOrderPayload({ ...current, total_amount: 3000 }).ok);
+});

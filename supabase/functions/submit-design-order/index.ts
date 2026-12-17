@@ -171,7 +171,7 @@ Deno.serve(async (req) => {
     } catch {
       return invalid({ payload: "Order details are not valid." });
     }
-    const validated = validateOrderPayload(parsedPayload);
+    const validated = validateOrderPayload(parsedPayload, !sandbox);
     if (!validated.ok) return invalid(validated.errors);
     const order = validated.value;
     const orderId = order.submission_id;

@@ -29,10 +29,10 @@ const BILLABLE_KINDS = new Set(["art", "upload", "name-number", "initials"]);
 type DecorationLike = { kind?: unknown; placement?: unknown } | null | undefined;
 
 /** First two billable items included; each additional pair is AED 15. Hoodie/varsity lining is AED 15. */
-export function computeUnitPrice(product: ProductKey, decorations: DecorationLike[]): number {
+export function computeUnitPrice(product: ProductKey, decorations: DecorationLike[], legacy = false): number {
   const billable = decorations.filter((d) => typeof d?.kind === "string" && BILLABLE_KINDS.has(d.kind)).length;
   const surcharge = Math.max(0, Math.ceil(billable / 2) - 1) * ARTWORK_PAIR_SURCHARGE;
-  const lining = (product === "hoodie" || product === "varsity") && decorations.some((d) => d?.placement === "inside-lining") ? LINING_UPCHARGE : 0;
+  const lining = (product === "hoodie" || product === "varsity") && decorations.some((d) => d?.placement === "inside-lining") ? (legacy ? 20 : LINING_UPCHARGE) : 0;
   return PRODUCTS[product].basePrice + surcharge + lining;
 }
 
@@ -119,7 +119,7 @@ export type ValidatedOrder = {
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; errors: Record<string, string> };
 
-export function validateOrderPayload(raw: unknown): ValidationResult<ValidatedOrder> {
+export function validateOrderPayload(raw: unknown, storefront = false): ValidationResult<ValidatedOrder> {
   const parsed = PayloadSchema.safeParse(raw);
   if (!parsed.success) {
     const errors: Record<string, string> = {};
@@ -145,7 +145,10 @@ export function validateOrderPayload(raw: unknown): ValidationResult<ValidatedOr
     return { ok: false, errors: { design_config: "Too many artwork items" } };
   }
   // Never trust client prices: recompute and require an exact match.
-  const unitPrice = computeUnitPrice(p.product, decorations);
+  // Preserve the published manual storefront quote until its frontend is upgraded.
+  // Never apply legacy pricing to Stripe sandbox orders.
+  const legacy = storefront && config.pricing_version === undefined;
+  const unitPrice = computeUnitPrice(p.product, decorations, legacy);
   const total = unitPrice * p.quantity;
   if (p.unit_price !== unitPrice || p.total_amount !== total) {
     return { ok: false, errors: { pricing: "The price has changed. Please review your order and submit again." } };

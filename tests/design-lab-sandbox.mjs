@@ -96,6 +96,12 @@ try {
   await frame.getByRole('button',{name:/start an order/i}).waitFor();
 
   await frame.getByRole('spinbutton').fill('30');
+  await frame.getByRole('button',{name:/designs/i}).click();
+  await frame.locator('.position-grid button').filter({hasText:/inside lining/i}).click();
+  await frame.getByLabel('Custom text',{exact:true}).fill('TEAM');
+  await frame.getByRole('button',{name:'ADD',exact:true}).click();
+  await frame.locator('.object-inspector .font-choices button').filter({hasText:'Winner'}).click();
+  await frame.locator('.outline-width button').filter({hasText:'BOLD'}).click();
   await frame.getByRole('button',{name:/start an order/i}).click();
   await frame.getByLabel('Email',{exact:true}).fill('tester@example.invalid');
   await frame.getByLabel('Password',{exact:true}).fill('mock-only');
@@ -110,6 +116,10 @@ try {
   assert.equal(await link.getAttribute('target'),'_blank');
   assert.equal(await link.getAttribute('href'),checkout);
   assert.equal(uploads.length,2);
+  const styled=JSON.parse(uploads[1].get('sandbox_payload'));
+  assert.equal(styled.total_amount,4050);
+  const mark=styled.design_config.decorations[0];
+  assert.deepEqual([mark.placement,mark.value,mark.font,mark.outlineWidth],['inside-lining','TEAM','winner',4]);
   console.log('Embedded login preserved design quantity and offered standalone Stripe checkout.');
 } catch(error) {
   console.error((await page.locator('body').innerText()).slice(-700));
