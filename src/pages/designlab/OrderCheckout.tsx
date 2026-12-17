@@ -184,7 +184,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     };
     // The same order always gets the same id, so a retry can never be saved twice.
     const submissionId = await submissionIdFor(
-      JSON.stringify({ account: user?.id, order, csv: customized ? csv.text : null, artwork: uploads.map((u) => [u.name, u.dataUrl]) }),
+      JSON.stringify({ account: sandboxOrder ? undefined : user?.id, order, csv: customized ? csv.text : null, artwork: uploads.map((u) => [u.name, u.dataUrl]) }),
     );
 
     let pdf: Blob;
@@ -256,7 +256,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
             setLoginBusy(true);
             setLoginError('');
             try {
-              // The global signIn helper navigates to /products. Keep the editor mounted here.
+              // The global signIn helper navigates away. Keep the editor mounted here.
               const credentials = { email: String(form.get('email')).trim(), password: String(form.get('password')) };
               if (register) {
                 const { data, error } = await supabase.auth.signUp({

@@ -1,3 +1,16 @@
+-- Restrict existing permissive policies too, without granting new browser privileges.
+alter table public.profiles enable row level security;
+create policy portal_profile_owner on public.profiles as restrictive for all to anon,authenticated
+  using (id=(select auth.uid())) with check (id=(select auth.uid()));
+create policy portal_files_private on storage.objects as restrictive for all to anon,authenticated
+  using (bucket_id is distinct from 'design-orders') with check (bucket_id is distinct from 'design-orders');
+do $$
+begin
+  if exists(select from storage.buckets where id='design-orders' and public) then
+    raise exception 'design-orders must be private before enabling the portal';
+  end if;
+end $$;
+
 -- Private service-only portal. Existing guest orders need explicit ownership review.
 alter table public.design_orders add column customer_id uuid references auth.users(id) on delete set null;
 create index design_orders_customer on public.design_orders(customer_id);
@@ -38,7 +51,7 @@ create trigger guard_cancelled_design before insert on public.order_payments
 for each row when(new.design_order_id is not null) execute function public.guard_cancelled_design();
 
 -- Payment proof comes exclusively from the existing signed-event workflow.
-create view public.portal_orders as
+create view public.portal_orders with (security_invoker=true) as
 select d.id,d.order_number,d.created_at,d.school_or_company_name as company,d.phone,d.contact_email as email,
   d.delivery_area,d.product_name as product,d.product_code,d.quantity,d.unit_price,d.total_amount as amount,
   d.is_test,case when d.is_test then d.test_owner else d.customer_id end as owner_id,

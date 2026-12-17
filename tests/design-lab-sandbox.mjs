@@ -16,6 +16,13 @@ page.setDefaultTimeout(30000);
 const uploads = [];
 const calls = [];
 let status = 'pending';
+const mockOrder = {
+  id:'b53c8a6f-3714-4b85-86f9-74c327cbd841',order_number:'TEST-PORTAL-1',owner_id:'mock',created_at:'2026-12-01T22:01:00Z',
+  product:'Hoodie',quantity:25,amount:3000,unit_price:120,payment:'paid',paid_at:'2026-12-01T22:03:00Z',
+  is_test:true,company:'Test Studio',email:'tester@example.invalid',review:false,artwork:[],stages:{},
+};
+const portalNotes=[];
+
 try {
   await page.addInitScript(() => {
     if (location.pathname==='/preview-frame' || window.self !== window.top) { localStorage.clear(); return; }
@@ -38,6 +45,14 @@ try {
     if (url.pathname.includes('/functions/v1/')) {
       const cors = {...headers,'access-control-allow-headers': request.headers()['access-control-request-headers'] || 'authorization,apikey,content-type,x-client-info'};
       if (request.method() === 'OPTIONS') return route.fulfill({status:204,headers:cors});
+      if (url.pathname.endsWith('/order-portal')) {
+        const {order,admin,stage,note}=request.postDataJSON();
+        if (admin && stage) mockOrder.stages[stage]='2026-12-02T07:02:00Z';
+        if (admin && note) portalNotes.push({body:note,at:mockOrder.created_at});
+        return route.fulfill({headers:cors,json:order ? {...mockOrder,notes:admin?portalNotes:null} : {
+          admin:true,orders:[mockOrder],schools:[],people:[{id:'mock',email:mockOrder.email,verified:true,created_at:mockOrder.created_at}],
+        }});
+      }
       if (url.pathname.endsWith('/submit-design-order')) {
         const form = await new Response(request.postDataBuffer(), {headers:{'Content-Type':request.headers()['content-type']}}).formData();
         uploads.push(form);
@@ -103,6 +118,9 @@ try {
   await frame.locator('.object-inspector .font-choices button').filter({hasText:'Winner'}).click();
   await frame.locator('.outline-width button').filter({hasText:'BOLD'}).click();
   await frame.getByRole('button',{name:/start an order/i}).click();
+  await frame.getByRole('button',{name:/new to uniformconnect/i}).click();
+  await frame.getByLabel('Full name').waitFor();
+  await frame.getByRole('button',{name:/already registered/i}).click();
   await frame.getByLabel('Email',{exact:true}).fill('tester@example.invalid');
   await frame.getByLabel('Password',{exact:true}).fill('mock-only');
   await frame.getByRole('button',{name:/sign in & continue/i}).click();
@@ -121,6 +139,31 @@ try {
   const mark=styled.design_config.decorations[0];
   assert.deepEqual([mark.placement,mark.value,mark.font,mark.outlineWidth],['inside-lining','TEAM','winner',4]);
   console.log('Embedded login preserved design quantity and offered standalone Stripe checkout.');
+  await page.goto(origin+'/designlab');
+  await page.getByRole('button',{name:/contact us/i}).click();
+  await page.waitForURL(origin+'/contact-us');
+  await page.goto(origin+'/admin');
+  await page.getByLabel('Date range').selectOption('0');
+  await page.getByText('AED 0',{exact:true}).waitFor();
+  await page.getByLabel('Order environment').selectOption('test');
+  await page.getByText('AED 3,000',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'Orders',exact:true}).click();
+  await page.getByRole('link',{name:mockOrder.order_number}).click();
+  await page.getByLabel('Private admin note').fill('staff only');
+  await page.getByRole('button',{name:'Add private note'}).click();
+  await page.getByText('staff only',{exact:true}).waitFor();
+  await page.getByRole('button',{name:/mark in production/i}).click();
+  await page.getByRole('button',{name:/mark quality check/i}).waitFor();
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(origin+'/account');
+  await page.getByLabel('Order environment').selectOption('test');
+  await page.getByRole('link',{name:/view design/i}).click();
+  await page.getByText('In production',{exact:true}).waitFor();
+  await page.getByText(/11:02/).waitFor();
+  assert.equal(await page.getByText('staff only').count(),0);
+  assert.equal(await page.getByText('Awaiting design approval').count(),0);
+  assert.equal(await page.getByRole('button',{name:/mark quality check/i}).count(),0);
+  console.log('Portal charts, environments, stage update, private notes and mobile customer timeline passed.');
 } catch(error) {
   console.error((await page.locator('body').innerText()).slice(-700));
   throw error;

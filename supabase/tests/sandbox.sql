@@ -9,10 +9,22 @@ create table public.orders (id uuid primary key);
 \i supabase/migrations/20261216200152_8f629f6c-7073-46fd-8ff5-3c54ab870e22.sql
 \i supabase/migrations/20261217010000_design_lab_sandbox.sql
 create schema auth;
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+create schema storage;
+create table storage.buckets(id text primary key,public boolean);
+create table storage.objects(bucket_id text);
+alter table storage.objects enable row level security;
+grant usage on schema auth,storage to authenticated;
+grant select on storage.objects to authenticated;
+create policy mock_storage_read on storage.objects for select to authenticated using(true);
+insert into storage.objects values('design-orders'),('unrelated');
+
 create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, deleted_at timestamptz,
   banned_until timestamptz, raw_user_meta_data jsonb, phone text, created_at timestamptz default now());
 create table public.companies(id uuid primary key,name text);
 create table public.profiles(id uuid primary key,company_id uuid);
+grant select on public.profiles to authenticated;
+create policy mock_profile_read on public.profiles for select to authenticated using(true);
 create table public.schools(id uuid primary key,name text,created_at timestamptz);
 \i supabase/migrations/20261217130000_order_portal.sql
 do $$
@@ -123,5 +135,13 @@ begin
     raise exception 'Cancelled payment reopened';
   exception when raise_exception then if sqlerrm <> 'Order cancelled' then raise; end if; end;
   assert not exists (select from public.design_test_mail where design_order_id=m and kind='paid');
+end $$;
+insert into public.profiles(id) values ('10000000-0000-4000-8000-000000000001'),('10000000-0000-4000-8000-000000000002');
+set local role authenticated;
+set local request.jwt.claim.sub='10000000-0000-4000-8000-000000000001';
+do $$
+begin
+  assert (select count(*)=1 and bool_and(id=auth.uid()) from public.profiles);
+  assert (select count(*)=1 and bool_and(bucket_id='unrelated') from storage.objects);
 end $$;
 rollback;

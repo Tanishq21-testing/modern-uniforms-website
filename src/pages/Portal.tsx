@@ -89,6 +89,18 @@ function Summary({orders,people}:{orders:Order[];people:Person[]}) {
   </>;
 }
 
+function OrderPreview({id}:{id:string}) {
+  const {user}=useAuth();
+  const [show,toggle]=useState(false);
+  const preview=useQuery({queryKey:['portal',user?.id,false,id],queryFn:()=>request<Detail>({admin:false,order:id}),
+    enabled:show,staleTime:240000,gcTime:0,retry:false});
+  return <div className="mt-2">
+    <button className="text-sm font-medium underline" aria-expanded={show} onClick={()=>toggle(!show)}>{show?'Hide preview':'Preview design'}</button>
+    {show && (preview.data?.pdf ? <iframe title="Design preview" src={preview.data.pdf+'#toolbar=0&view=FitH'} className="mt-2 h-80 w-full rounded border" referrerPolicy="no-referrer"/> :
+      <p>{preview.isLoading?'Loading preview…':'Preview unavailable'}</p>)}
+  </div>;
+}
+
 function Orders({orders,people,admin}:{orders:Order[];people:Person[];admin:boolean}) {
   const [q,search]=useState('');
   const [filter,setFilter]=useState('');
@@ -119,6 +131,7 @@ function Orders({orders,people,admin}:{orders:Order[];people:Person[];admin:bool
         <h2 className="mt-3 text-lg font-semibold">{o.quantity} × {o.product}</h2>
         <p>{money(o.amount)} · Payment {o.payment} · {stage(o)}</p>
         <Link className={action} to={link(o)}>View design &amp; tracking</Link>
+        {o.has_pdf && <OrderPreview id={o.id}/>}
       </Card>)}
   </div>;
 }
@@ -211,7 +224,7 @@ function OrderPage({id,admin,uid,people}:{id:string;admin:boolean;uid:string;peo
             {o.csv && <a className={action} href={o.csv} target="_blank" rel="noreferrer">Customization CSV ↗</a>}
             {o.artwork.map((url,i)=>url?<a className={action} key={i} href={url} target="_blank" rel="noreferrer">Artwork {i+1} ↗</a>:<span key={i}>Artwork unavailable</span>)}
           </div>}
-          <details><summary className="cursor-pointer font-medium">Saved design details</summary><pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(o.design,null,2)}</pre></details>
+          {admin && <details><summary className="cursor-pointer font-medium">Saved design details</summary><pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(o.design,null,2)}</pre></details>}
         </Card>
         {admin && <Management o={o}/>}
       </div>
@@ -223,7 +236,8 @@ function OrderPage({id,admin,uid,people}:{id:string;admin:boolean;uid:string;peo
 export default function Portal({admin=false}:{admin?:boolean}) {
   const {user,loading,signOut}=useAuth();
   const {section=admin?'overview':'orders',id}=useParams();
-  const [sandbox,setSandbox]=useState(false);
+  const [environment,setEnvironment]=useState<'test'|'real'>();
+  const sandbox=environment ? environment==='test' : window.location.hostname.endsWith('.lovable.app');
   const query=useQuery({queryKey:['portal',user?.id,admin],enabled:!!user,queryFn:()=>request<Data>({admin}),refetchInterval:30000,gcTime:0,retry:false});
   const client=useQueryClient();
   const root=admin?'/admin':'/account';
@@ -255,8 +269,8 @@ export default function Portal({admin=false}:{admin?:boolean}) {
           <div><p className="mb-2 text-xs font-bold uppercase tracking-widest text-brand-red">{admin?'Administration':'My account'} · UAE time</p>
             <h1 className="text-3xl font-bold tracking-tight">{detail?'Order details':menus.find(([key])=>key===section)?.[1]||'Dashboard'}</h1></div>
           <div className="flex items-center gap-3">
-            {!detail && section!=='schools' && (admin||data.orders.some(o=>o.is_test)) &&
-              <select className={selectClass} aria-label="Order environment" value={sandbox?'test':'real'} onChange={e=>setSandbox(e.target.value==='test')}>
+            {!detail && section!=='schools' && (admin||sandbox||data.orders.some(o=>o.is_test)) &&
+              <select className={selectClass} aria-label="Order environment" value={sandbox?'test':'real'} onChange={e=>setEnvironment(e.target.value==='test'?'test':'real')}>
                 <option value="real">Real orders</option><option value="test">Sandbox orders</option>
               </select>}
             <Button variant="outline" aria-label="Refresh records" onClick={()=>client.invalidateQueries({queryKey:['portal']})}><RefreshCw size={16}/></Button>
