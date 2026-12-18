@@ -1,3 +1,4 @@
+import { studentAction } from './students.ts';
 import { z } from 'npm:zod@3.23.8';
 import { adminClient, corsHeaders, json } from '../_shared/payments/runtime.ts';
 import { portalAuthFailure } from './auth.ts';
@@ -20,7 +21,10 @@ Deno.serve(async req => {
     const authFailure = portalAuthFailure(authError, user);
     if (authFailure) return json({ error: authFailure.error }, authFailure.status);
     if (!user) return json({ error: 'Your sign-in session could not be verified. Refresh and try again.' }, 401);
-    const parsed = schema.safeParse(await req.json().catch(() => null));
+    const body = await req.json().catch(() => null);
+    const action = z.object({student:z.enum(["invite","pay"]),id:z.string().uuid()}).strict().safeParse(body);
+    if (action.success && user.email) return await studentAction(req,user.email,action.data.student,action.data.id);
+    const parsed = schema.safeParse(body);
     if (!parsed.success) return json({ error: 'Invalid request' }, 400);
     const { admin, order, stage, note } = parsed.data;
     const { data, error } = await db.rpc('order_portal', {
@@ -41,3 +45,4 @@ Deno.serve(async req => {
     return json({ error: 'Portal unavailable' }, 500);
   }
 });
+

@@ -180,4 +180,39 @@ begin
   end;
   raise notice 'live payment rules: all checks passed';
 end $$;
+\i supabase/migrations/20261219010000_student_payments.sql
+do $$
+declare
+ a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); g uuid:=gen_random_uuid();
+ student record; n integer:=0; blocked boolean:=false;
+begin
+ insert into auth.users(id,email,email_confirmed_at) values(a,'admin@example.invalid',now()),(b,'s1@example.invalid',now());
+ insert into public.portal_admins(user_id) values(a);
+ insert into public.design_orders(id,order_number,customer_id,school_or_company_name,contact_email,phone,delivery_area,
+   product_code,product_name,quantity,unit_price,total_amount,pdf_path,customization_row_count,csv_path,student_roster)
+ values(g,'UC-GROUP',a,'School','admin@example.invalid','1','Dubai','H2001','Hoodie',50,120,6000,'a.pdf',50,'a.csv',
+   (select jsonb_agg(jsonb_build_object('size','M','email','s'||i||'@example.invalid')) from generate_series(1,50) i));
+ assert not public.student_open(g);
+ assert not has_table_privilege('authenticated','public.student_dues','select');
+ perform public.order_portal(a,true,g,'approved');
+ assert public.student_open(g);
+ assert jsonb_array_length(public.order_portal(b,false)->'dues')=1;
+ assert jsonb_array_length(public.order_portal(b,false)->'orders')=0;
+ update public.student_dues set session_id='cs_live_'||id where order_id=g;
+ for student in select * from public.student_dues where order_id=g loop
+   if n=49 then
+     begin
+       perform public.order_portal(a,true,g,'production');
+     exception when others then blocked:=true; end;
+     assert blocked;
+     assert (public.order_portal(a,true,g)->>'paid_count')::int=49;
+   end if;
+   perform public.settle_student(student.id,student.session_id,12000,true,'pi_'||n,'evt_'||n);
+   perform public.settle_student(student.id,student.session_id,12000,true,'pi_'||n,'evt_'||n);
+   n:=n+1;
+ end loop;
+ assert n=50;
+ assert public.order_portal(a,true,g)->>'payment'='paid';
+ perform public.order_portal(a,true,g,'production');
+end $$;
 rollback;

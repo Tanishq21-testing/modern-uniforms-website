@@ -81,6 +81,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
   const [errors, setErrors] = useState<CustomerErrors>({});
   const [orderType, setOrderType] = useState<OrderType>('standard');
   const [csv, setCsv] = useState<{ file: File; text: string; rows: number } | null>(null);
+  const [split, setSplit] = useState(false);
   const [csvError, setCsvError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>('form');
   const [problem, setProblem] = useState<string | null>(null);
@@ -148,7 +149,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     setErrors(fieldErrors);
     let csvProblem: string | null = null;
     if (orderType === 'customized' && !csv) csvProblem = csvError ?? 'Attach your customization CSV, or choose the standard order.';
-    if (sandboxOrder && orderType === 'customized' && csv && csv.rows !== design.quantity) csvProblem = 'Include one CSV row per garment.';
+    if ((sandboxOrder || split) && orderType === 'customized' && csv && csv.rows !== design.quantity) csvProblem = 'Include one CSV row per garment.';
     setCsvError(csvProblem);
     const firstInvalid = FIELDS.find((field) => fieldErrors[field.key]);
     if (firstInvalid || csvProblem) {
@@ -180,6 +181,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     const designConfig = {
       ...design,
       pricing_version: 2,
+      ...(customized && split ? {student_payments:true} : {}),
       order_type: customized ? 'customized' : 'standard',
       decorations: design.decorations.map((d) => (d.kind === 'upload' ? { ...d, value: `artwork file ${++uploadIndex}`, uploadAlternate: undefined } : d)),
     };
@@ -306,8 +308,8 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
           </form>
         ) : phase === 'done' && saved ? (
           <div className="checkout-done" role="status">
-            <span className="eyebrow">{sandboxOrder ? 'TEST ORDER · NO PRODUCTION' : 'ORDER RECEIVED'}</span>
-            <h2 id="ucdl-checkout-title">Thank you — your order is in</h2>
+            <span className="eyebrow">{sandboxOrder ? 'TEST ORDER · NO PRODUCTION' : saved.token ? 'AWAITING PAYMENT' : 'ORDER RECEIVED'}</span>
+            <h2 id="ucdl-checkout-title">{saved.token ? 'Complete payment to confirm your order' : 'Thank you — your order is in'}</h2>
             <p>Your order number</p>
             <strong className="order-number">{saved.orderNumber}</strong>
             <p>{stripeUrl ? 'Your order is saved. Complete payment securely in a separate tab.' : saved.message}</p>
@@ -362,7 +364,9 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
                   <p id="ucdl-csv-status">
                     {csvError ? <em>{csvError}</em> : csv ? <b>{csv.file.name} — {csv.rows} {csv.rows === 1 ? 'row' : 'rows'} ready</b> : 'No file chosen yet.'}
                   </p>
-                  <a href={TEMPLATE_HREF} download="uniform-customization-template.csv">Download a CSV template</a>
+                  <label><input type="checkbox" checked={split} onChange={e=>setSplit(e.target.checked)}/> Each student pays separately</label>
+                  {split && <p>Use one unique Email and Size per garment. After approval, each student pays AED {unitPrice.toFixed(2)}. Production waits for everyone.</p>}
+                  <a href={split ? 'data:text/csv;charset=utf-8,Name%2CSize%2CNumber%2CEmail%0A' : TEMPLATE_HREF} download="uniform-customization-template.csv">Download a CSV template</a>
                 </div>
               )}
             </fieldset>
@@ -371,11 +375,11 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
               {uploads.length > 0 ? ` and your ${uploads.length} uploaded artwork ${uploads.length === 1 ? 'file' : 'files'}` : ''}.
             </p>
             {problem && <p className="checkout-problem" role="alert">{problem}</p>}
-            <button type="submit" className="solid-btn modal-primary" disabled={busy} aria-busy={busy}>
+            <button type="submit" className="solid-btn modal-primary" disabled={busy || (!sandboxOrder && (orderType==='standard' ? !directPay : split && !payOnline))} aria-busy={busy}>
               {busy && <i className="checkout-spinner" aria-hidden="true" />}
-              {phase === 'preparing' ? 'PREPARING YOUR ORDER…' : phase === 'sending' ? (saved ? 'OPENING STRIPE…' : 'SAVING YOUR ORDER…') : failedOnce ? 'TRY AGAIN' : sandboxOrder ? (orderType === 'standard' && total * 100 <= 99999999 ? 'CONTINUE TO STRIPE TEST' : 'REQUEST TEST REVIEW') : directPay ? 'CONTINUE TO SECURE PAYMENT' : 'PLACE ORDER'}
+              {phase === 'preparing' ? 'PREPARING YOUR ORDER…' : phase === 'sending' ? (saved ? 'OPENING STRIPE…' : 'SAVING YOUR ORDER…') : failedOnce ? 'TRY AGAIN' : sandboxOrder ? (orderType === 'standard' && total * 100 <= 99999999 ? 'CONTINUE TO STRIPE TEST' : 'REQUEST TEST REVIEW') : !payOnline && (split || orderType==='standard') ? 'ONLINE PAYMENT UNAVAILABLE' : directPay ? 'CONTINUE TO SECURE PAYMENT' : 'PLACE ORDER'}
             </button>
-            <small>{sandboxOrder ? 'Standard orders open Stripe test checkout. Customization lists and large totals require review. Use test data only.' : directPay ? 'You will pay securely by card on Stripe. Trying again never creates a second order.' : 'No payment is collected now. Trying again never creates a second order.'}</small>
+            <small>{sandboxOrder ? 'Standard orders open Stripe test checkout. Customization lists and large totals require review. Use test data only.' : !payOnline && (split || orderType==='standard') ? 'Please contact UniformConnect for help with this order.' : directPay ? 'You will pay securely by card on Stripe. Trying again never creates a second order.' : 'No payment is collected now. Trying again never creates a second order.'}</small>
           </form>
         )}
       </div>
@@ -390,3 +394,4 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     </div>
   );
 }
+

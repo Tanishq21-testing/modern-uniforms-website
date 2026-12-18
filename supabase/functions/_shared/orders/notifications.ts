@@ -10,6 +10,8 @@ const money = (n: number) => `AED ${Number(n).toLocaleString("en-AE")}`;
 type NotificationStatus = "pending" | "sent" | "admin_failed" | "customer_failed" | "failed";
 
 export type OrderRow = {
+  student_roster?: unknown;
+  checkout_draft?: boolean;
   customer_id?: string | null;
   id: string;
   is_test: boolean;
@@ -106,7 +108,7 @@ async function render(admin: SupabaseClient, row: OrderRow, job: Job): Promise<B
   if (error || row.status !== "test_paid" || !p?.paid_at || !p.stripe_payment_intent_id ||
     Number(p.amount_minor) !== Number(row.total_amount) * 100) throw new Error("Payment evidence required");
   const date = new Date(p.paid_at).toISOString().slice(0, 19).replace("T", " ");
-  return branded("Payment confirmed · " + row.order_number,
+  return branded("Thank you for your order! · " + row.order_number,
     `<p>We received your test payment of <b>AED ${(Number(p.amount_minor) / 100).toFixed(2)}</b>.</p>
     <p>Payment reference <b>${escapeHtml(p.stripe_payment_intent_id)}</b><br>Confirmed ${date} UTC</p>
     <p>Keep this reference for your records. Your test is complete. No further action is needed.</p>`);
@@ -123,7 +125,7 @@ export async function flushTestMail(admin: SupabaseClient, orderId: string) {
     .eq("design_order_id", orderId).is("sent_at", null);
   if (jobs.error) throw jobs.error;
   const inbox = await testInbox(Deno.env.get("UC_TEST_INBOX"));
-  for (const job of (jobs.data as Job[]).sort((a,b) => Number(a.kind === "paid") - Number(b.kind === "paid"))) {
+  for (const job of (jobs.data as Job[]).filter(j=>!row.direct_token_hash || j.kind==="paid").sort((a,b) => Number(a.kind === "paid") - Number(b.kind === "paid"))) {
     const match = { design_order_id: orderId, kind: job.kind };
     if (!job.body) {
       const frozen = await admin.from("design_test_mail")
@@ -147,3 +149,4 @@ export async function flushTestMail(admin: SupabaseClient, orderId: string) {
     if (updated.error) throw updated.error;
   }
 }
+

@@ -43,7 +43,7 @@ export function paidLetter(order:Order, { event, payment, charge }:Evidence) {
   ].map(([label,value])=>`<tr><td style="padding:12px 0;border-bottom:1px solid #e2e8f0;color:#475569">${label}</td>
     <td align="right" style="width:56%;padding:12px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere"><b>${escape(value)}</b></td></tr>`).join('');
   return {
-    subject: `Thank you for your order · ${number} · UniformConnect`,
+    subject: `Thank you for your order! · ${number} · UniformConnect`,
     to:[order.contact_email],replyTo:'info@uniformconnectuae.com',
     idempotencyKey:'design-paid-'+order.id,
     html:`<!doctype html><html lang="en"><body style="margin:0;background:#f2f5f8;font:16px/1.55 Arial,sans-serif;color:#132137">
@@ -65,3 +65,4 @@ export function paidLetter(order:Order, { event, payment, charge }:Evidence) {
     </table></td></tr></table></body></html>`,
   };
 }
+
