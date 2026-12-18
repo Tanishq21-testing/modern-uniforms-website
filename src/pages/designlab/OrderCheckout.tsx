@@ -1,6 +1,6 @@
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
-import { openTestCheckout } from '@/lib/testCheckout';
+import { checkoutReady, openCheckout } from '@/lib/testCheckout';
 // Checkout for the Design Lab: collects the customer's details, builds the four-view
 // production PDF from a hidden copy of the garment, and sends everything to the
 // submit-design-order function. The browser never touches the orders table or bucket.
@@ -65,9 +65,18 @@ const TEMPLATE_HREF = '/templates/uniform-customization-template.csv';
 
 export default function OrderCheckout({ design, productCode, productName, unitPrice, total, originals, renderView, onClose }: Props) {
   const { user, loading } = useAuth();
+  const [register, setRegister] = useState(false);
+  const [confirmation, setConfirmation] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [stripeUrl, setStripeUrl] = useState('');
+  // On the live website, online payment is offered only once the order desk says it is switched on.
+  const [payOnline, setPayOnline] = useState(false);
+  useEffect(() => {
+    let current = true;
+    if (!sandboxOrder) checkoutReady().then(ready => { if (current) setPayOnline(ready); });
+    return () => { current = false; };
+  }, []);
   const [details, setDetails] = useState<CustomerDetails>({ school: '', email: '', phone: '', area: '' });
   const [errors, setErrors] = useState<CustomerErrors>({});
   const [orderType, setOrderType] = useState<OrderType>('standard');
@@ -85,6 +94,8 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     if (user?.email) setDetails(previous => previous.email ? previous : { ...previous, email: user.email! });
   }, [user?.email]);
   const busy = phase === 'preparing' || phase === 'sending';
+  // Orders with a customization list, and very large totals, are always reviewed by the team first.
+  const directPay = payOnline && orderType === 'standard' && total * 100 <= 99999999;
   const uploads: UploadedArtwork[] = design.decorations.filter((d) => d.kind === 'upload').map((d) => ({ id: d.id, name: d.name, dataUrl: d.value }));
 
   const close = () => {
@@ -182,7 +193,7 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     };
     // The same order always gets the same id, so a retry can never be saved twice.
     const submissionId = await submissionIdFor(
-      JSON.stringify({ order, csv: customized ? csv.text : null, artwork: uploads.map((u) => [u.name, u.dataUrl]) }),
+      JSON.stringify({ account: sandboxOrder ? undefined : user?.id, order, csv: customized ? csv.text : null, artwork: uploads.map((u) => [u.name, u.dataUrl]) }),
     );
 
     let pdf: Blob;
@@ -217,12 +228,12 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
     if (result.kind === 'saved') {
       if (!sandboxOrder) clearSubmissionId();
       setSaved(result);
-      if (sandboxOrder && result.token) {
+      if (result.token) {
         try {
-          setStripeUrl(await openTestCheckout(result.token));
+          setStripeUrl(await openCheckout(result.token));
         } catch {
           // Resume the same payment from the saved order. Never resubmit to get a URL.
-          setSaved({ ...result, message: 'Test order saved. Check payment status to resume checkout.' });
+          setSaved({ ...result, message: sandboxOrder ? 'Test order saved. Check payment status to resume checkout.' : 'Your order is saved. Open your payment page below to complete it.' });
         }
       }
       setPhase('done');
@@ -254,11 +265,24 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
             setLoginBusy(true);
             setLoginError('');
             try {
-              // The global signIn helper navigates to /products. Keep the editor mounted here.
-              const { error } = await supabase.auth.signInWithPassword({
-                email: String(form.get('email')).trim(), password: String(form.get('password')),
-              });
-              if (error) setLoginError('Sign-in failed. Check your email and password and try again.');
+              // The global signIn helper navigates away. Keep the editor mounted here.
+              const credentials = { email: String(form.get('email')).trim(), password: String(form.get('password')) };
+              if (register) {
+                const { data, error } = await supabase.auth.signUp({
+                  ...credentials, options: {
+                    data: { full_name: String(form.get('full_name')).trim() },
+                    emailRedirectTo: window.location.origin + '/account',
+                  },
+                });
+                if (error) setLoginError(error.message);
+                else if (!data.session) {
+                  setConfirmation(true);
+                  setRegister(false);
+                }
+              } else {
+                const { error } = await supabase.auth.signInWithPassword(credentials);
+                if (error) setLoginError('Sign-in failed. Check your email and password and try again.');
+              }
             } catch {
               setLoginError('Connection interrupted. Your design is still here. Please try again.');
             } finally {
@@ -266,14 +290,19 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
             }
           }}>
             <span className="eyebrow">DESIGN LAB</span>
-            <h2 id="ucdl-checkout-title">Sign in to continue</h2>
+            <h2 id="ucdl-checkout-title">{register ? 'Create your account' : 'Sign in to continue'}</h2>
+            {confirmation && <p role="status">Check your inbox for the confirmation link. Open it in another tab, then return here to continue with your design.</p>}
             <p>{loading ? 'Checking your session…' : 'You’re not signed in. Your design will stay here while you sign in.'}</p>
             <fieldset className="checkout-fields" disabled={loading || loginBusy}>
+              {register && <label>Full name<input name="full_name" maxLength={100} autoComplete="name" required /></label>}
               <label>Email<input name="email" type="email" autoComplete="username" required /></label>
-              <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+              <label>Password<input name="password" key={String(register)} type="password" autoComplete={register ? 'new-password' : 'current-password'} required /></label>
             </fieldset>
             {loginError && <p className="checkout-problem" role="alert">{loginError}</p>}
-            <button className="solid-btn modal-primary" disabled={loading || loginBusy}>{loginBusy ? 'SIGNING IN…' : 'SIGN IN & CONTINUE'}</button>
+            <button className="solid-btn modal-primary" disabled={loading || loginBusy}>{loginBusy ? 'PLEASE WAIT…' : register ? 'CREATE ACCOUNT' : 'SIGN IN & CONTINUE'}</button>
+            <button type="button" className="uc-auth-toggle" disabled={loginBusy} onClick={() => {
+              setLoginError(''); setConfirmation(false); setRegister(!register);
+            }}>{register ? 'Already registered? Sign in' : 'New to UniformConnect? Sign up'}</button>
           </form>
         ) : phase === 'done' && saved ? (
           <div className="checkout-done" role="status">
@@ -283,9 +312,9 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
             <strong className="order-number">{saved.orderNumber}</strong>
             <p>{stripeUrl ? 'Your order is saved. Complete payment securely in a separate tab.' : saved.message}</p>
             {stripeUrl && <a className="solid-btn modal-primary" href={stripeUrl} target="_blank" rel="noopener noreferrer">OPEN STRIPE IN A NEW TAB ↗</a>}
-            {sandboxOrder ? saved.token
-              ? <a target={window.self !== window.top ? "_blank" : "_self"} rel="noopener noreferrer" href={`/pay#${saved.token}`}>Check status and resume test checkout</a>
-              : <p>Review ID {saved.orderId}</p>
+            {saved.token
+              ? <a target={window.self !== window.top ? "_blank" : "_self"} rel="noopener noreferrer" href={`/pay#${saved.token}`}>{sandboxOrder ? 'Check status and resume test checkout' : 'Check payment status or resume payment'}</a>
+              : sandboxOrder ? <p>Review ID {saved.orderId}</p>
               : <p>Our team will confirm artwork, sizing and delivery with you before any payment is taken.</p>}
             <button type="button" className="solid-btn modal-primary" onClick={onClose}>DONE</button>
           </div>
@@ -344,9 +373,9 @@ export default function OrderCheckout({ design, productCode, productName, unitPr
             {problem && <p className="checkout-problem" role="alert">{problem}</p>}
             <button type="submit" className="solid-btn modal-primary" disabled={busy} aria-busy={busy}>
               {busy && <i className="checkout-spinner" aria-hidden="true" />}
-              {phase === 'preparing' ? 'PREPARING YOUR ORDER…' : phase === 'sending' ? (saved ? 'OPENING STRIPE…' : 'SAVING YOUR ORDER…') : failedOnce ? 'TRY AGAIN' : sandboxOrder ? (orderType === 'standard' && total * 100 <= 99999999 ? 'CONTINUE TO STRIPE TEST' : 'REQUEST TEST REVIEW') : 'PLACE ORDER'}
+              {phase === 'preparing' ? 'PREPARING YOUR ORDER…' : phase === 'sending' ? (saved ? 'OPENING STRIPE…' : 'SAVING YOUR ORDER…') : failedOnce ? 'TRY AGAIN' : sandboxOrder ? (orderType === 'standard' && total * 100 <= 99999999 ? 'CONTINUE TO STRIPE TEST' : 'REQUEST TEST REVIEW') : directPay ? 'CONTINUE TO SECURE PAYMENT' : 'PLACE ORDER'}
             </button>
-            <small>{sandboxOrder ? 'Standard orders open Stripe test checkout. Customization lists and large totals require review. Use test data only.' : 'No payment is collected now. Trying again never creates a second order.'}</small>
+            <small>{sandboxOrder ? 'Standard orders open Stripe test checkout. Customization lists and large totals require review. Use test data only.' : directPay ? 'You will pay securely by card on Stripe. Trying again never creates a second order.' : 'No payment is collected now. Trying again never creates a second order.'}</small>
           </form>
         )}
       </div>

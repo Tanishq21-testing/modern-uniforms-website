@@ -2,7 +2,7 @@ import { assert, assertEquals, assertRejects, assertThrows } from "jsr:@std/asse
 import { canRetry, directToken, isPreview, PREVIEW, routeTestOrder, testInbox } from "../_shared/payments/sandbox.ts";
 import { eventState, type Payment } from "../_shared/payments/model.ts";
 import { startCheckout } from "../order-payment/checkout.ts";
-import { sendEmail, type EmailDeps } from "../submit-design-order/email.ts";
+import { sendEmail, type EmailDeps } from "../_shared/orders/email.ts";
 
 const base: Payment = {
   id: "pay", order_id: null, design_order_id: "design", order_kind: "group",

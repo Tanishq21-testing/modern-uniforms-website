@@ -63,7 +63,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         description: 'You have successfully signed in.',
       });
 
-      navigate('/products');
+      navigate('/account');
     } catch (error: any) {
       toast({
         variant: 'destructive',
@@ -81,7 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { error } = await supabase.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: `${window.location.origin}/` }
+        options: { emailRedirectTo: `${window.location.origin}/account` }
       });
 
       if (error) {

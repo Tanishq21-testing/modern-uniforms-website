@@ -231,3 +231,5 @@
 .uc-designlab .ucdl-capture-cell{position:relative;width:640px;height:700px;overflow:hidden}
 .uc-designlab .ucdl-capture .jacket-wrap{position:relative;left:auto;top:auto;transform:none;transition:none;width:640px;max-width:none;height:700px}
 @media (max-width:760px){.uc-designlab .checkout-modal{padding:24px 18px}.uc-designlab .checkout-modal h2{font-size:22px}}
+
+.uc-designlab .uc-auth-toggle{display:block;margin:16px auto 0;padding:10px;color:#ae292d;font-weight:600;text-decoration:underline;text-underline-offset:4px}

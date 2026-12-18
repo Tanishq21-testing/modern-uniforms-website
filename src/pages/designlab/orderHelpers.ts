@@ -173,6 +173,8 @@ const RETRY_MESSAGE = "We could not reach the order desk. Your details are still
 export async function sendDesignOrder(payload: OrderPayload, files: { pdf: Blob; csv: File | null; artwork: File[] }): Promise<OrderResult> {
   const form = new FormData();
   form.append(sandboxOrder ? "sandbox_payload" : "payload", JSON.stringify(payload));
+  // Tells the order desk this page can open Stripe. It decides whether a payment is offered.
+  form.append("checkout", "hosted");
   form.append("pdf", files.pdf, "production.pdf");
   if (files.csv) form.append("csv", files.csv, "customization.csv");
   files.artwork.forEach((file) => form.append("artwork", file, file.name));
@@ -181,8 +183,8 @@ export async function sendDesignOrder(payload: OrderPayload, files: { pdf: Blob;
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const access = sandboxOrder ? (await supabase.auth.getSession()).data.session?.access_token : key;
-    if (!access) return { kind: "retry", message: "Sign in as an authorized test operator at /auth before submitting." };
+    const access = (await supabase.auth.getSession()).data.session?.access_token;
+    if (!access) return { kind: "retry", message: "Please sign in again to continue with your design." };
     const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/submit-design-order`, {
       method: "POST",
       headers: { apikey: key, Authorization: `Bearer ${access}` },
@@ -196,6 +198,7 @@ export async function sendDesignOrder(payload: OrderPayload, files: { pdf: Blob;
       if (sandboxOrder && (data.test !== true || (data.token != null && !/^[a-f0-9]{64}$/.test(data.token)))) {
         return { kind: "retry", message: "Could not verify the sandbox response." };
       }
+      if (!sandboxOrder && data.token != null && !/^[a-f0-9]{64}$/.test(data.token)) data.token = undefined;
       return { kind: "saved", token: data.token, orderId: data.order_id, orderNumber: data.order_number, message: data.message ?? "Your order is saved." };
     }
     if (response.status === 400 && data?.error === "validation_failed") {

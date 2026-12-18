@@ -242,10 +242,13 @@ export type Database = {
           contact_email: string
           created_at: string
           csv_path: string | null
+          customer_id: string | null
           customization_row_count: number
           delivery_area: string
           design_config: NonNullable<Json>
+          direct_token_hash: string | null
           id: string
+          is_test: boolean
           notification_error: string | null
           notification_status: string
           order_number: string
@@ -256,6 +259,8 @@ export type Database = {
           quantity: number
           school_or_company_name: string
           status: string
+          test_fingerprint: string | null
+          test_owner: string | null
           total_amount: number
           unit_price: number
           updated_at: string
@@ -266,10 +271,13 @@ export type Database = {
           contact_email: string
           created_at?: string
           csv_path?: string | null
+          customer_id?: string | null
           customization_row_count?: number
           delivery_area: string
           design_config?: NonNullable<Json>
+          direct_token_hash?: string | null
           id?: string
+          is_test?: boolean
           notification_error?: string | null
           notification_status?: string
           order_number: string
@@ -280,6 +288,8 @@ export type Database = {
           quantity: number
           school_or_company_name: string
           status?: string
+          test_fingerprint?: string | null
+          test_owner?: string | null
           total_amount: number
           unit_price: number
           updated_at?: string
@@ -289,10 +299,13 @@ export type Database = {
           contact_email?: string
           created_at?: string
           csv_path?: string | null
+          customer_id?: string | null
           customization_row_count?: number
           delivery_area?: string
           design_config?: NonNullable<Json>
+          direct_token_hash?: string | null
           id?: string
+          is_test?: boolean
           notification_error?: string | null
           notification_status?: string
           order_number?: string
@@ -303,11 +316,63 @@ export type Database = {
           quantity?: number
           school_or_company_name?: string
           status?: string
+          test_fingerprint?: string | null
+          test_owner?: string | null
           total_amount?: number
           unit_price?: number
           updated_at?: string
         }
         Relationships: []
+      }
+      design_test_mail: {
+        Row: {
+          body: Json | null
+          design_order_id: string
+          first_attempt: string | null
+          kind: string
+          payment_id: string | null
+          sent_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          body?: Json | null
+          design_order_id: string
+          first_attempt?: string | null
+          kind: string
+          payment_id?: string | null
+          sent_at?: string | null
+        }
+        Update: {
+          body?: Json | null
+          design_order_id?: string
+          first_attempt?: string | null
+          kind?: string
+          payment_id?: string | null
+          sent_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "design_test_mail_design_order_id_fkey"
+            columns: ["design_order_id"]
+            isOneToOne: false
+            referencedRelation: "design_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "design_test_mail_design_order_id_fkey"
+            columns: ["design_order_id"]
+            isOneToOne: false
+            referencedRelation: "portal_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "design_test_mail_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "order_payments"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fairgreen_demo_orders: {
         Row: {
@@ -460,65 +525,120 @@ export type Database = {
           },
         ]
       }
+      order_journal: {
+        Row: {
+          actor: string | null
+          created_at: string
+          id: number
+          note: string | null
+          order_id: string
+          stage: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor?: string | null
+          created_at?: string
+          id?: never
+          note?: string | null
+          order_id: string
+          stage?: string | null
+        }
+        Update: {
+          actor?: string | null
+          created_at?: string
+          id?: never
+          note?: string | null
+          order_id?: string
+          stage?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_journal_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "design_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_journal_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "portal_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_payments: {
         Row: {
           amount_minor: number
+          approval_source: string
           approved_at: string
-          approved_by: string
+          approved_by: string | null
           created_at: string
           currency: string
           design_order_id: string | null
           environment: string
           id: string
+          live_test_id: string | null
           order_id: string | null
           order_kind: string
           order_number: string
           paid_at: string | null
+          receipt_sent_at: string | null
           status: string
           stripe_payment_intent_id: string | null
           stripe_price_id: string | null
           stripe_session_id: string | null
+          team_notified_at: string | null
           token_hash: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           amount_minor: number
+          approval_source?: string
           approved_at?: string
-          approved_by: string
+          approved_by?: string | null
           created_at?: string
           currency?: string
           design_order_id?: string | null
           environment?: string
           id?: string
+          live_test_id?: string | null
           order_id?: string | null
           order_kind: string
           order_number: string
           paid_at?: string | null
+          receipt_sent_at?: string | null
           status?: string
           stripe_payment_intent_id?: string | null
           stripe_price_id?: string | null
           stripe_session_id?: string | null
+          team_notified_at?: string | null
           token_hash: string
           updated_at?: string
         }
         Update: {
           amount_minor?: number
+          approval_source?: string
           approved_at?: string
-          approved_by?: string
+          approved_by?: string | null
           created_at?: string
           currency?: string
           design_order_id?: string | null
           environment?: string
           id?: string
+          live_test_id?: string | null
           order_id?: string | null
           order_kind?: string
           order_number?: string
           paid_at?: string | null
+          receipt_sent_at?: string | null
           status?: string
           stripe_payment_intent_id?: string | null
           stripe_price_id?: string | null
           stripe_session_id?: string | null
+          team_notified_at?: string | null
           token_hash?: string
           updated_at?: string
         }
@@ -528,6 +648,20 @@ export type Database = {
             columns: ["design_order_id"]
             isOneToOne: false
             referencedRelation: "design_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_payments_design_order_id_fkey"
+            columns: ["design_order_id"]
+            isOneToOne: false
+            referencedRelation: "portal_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_payments_live_test_id_fkey"
+            columns: ["live_test_id"]
+            isOneToOne: false
+            referencedRelation: "payment_live_tests"
             referencedColumns: ["id"]
           },
           {
@@ -581,6 +715,34 @@ export type Database = {
           },
         ]
       }
+      payment_live_tests: {
+        Row: {
+          amount_minor: number
+          contact_email: string
+          created_at: string
+          id: string
+          operator: string
+          order_number: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_minor?: number
+          contact_email: string
+          created_at?: string
+          id?: string
+          operator: string
+          order_number: string
+        }
+        Update: {
+          amount_minor?: number
+          contact_email?: string
+          created_at?: string
+          id?: string
+          operator?: string
+          order_number?: string
+        }
+        Relationships: []
+      }
       payment_operators: {
         Row: {
           created_at: string
@@ -596,6 +758,22 @@ export type Database = {
         Update: {
           created_at?: string
           updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      portal_admins: {
+        Row: {
+          granted_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          granted_at?: string
+          user_id: string
+        }
+        Update: {
+          granted_at?: string
           user_id?: string
         }
         Relationships: []
@@ -858,7 +1036,35 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      portal_orders: {
+        Row: {
+          amount: number | null
+          company: string | null
+          created_at: string | null
+          delivery_area: string | null
+          email: string | null
+          has_pdf: boolean | null
+          id: string | null
+          is_test: boolean | null
+          order_number: string | null
+          owner_id: string | null
+          paid_at: string | null
+          payment: string | null
+          phone: string | null
+          product: string | null
+          product_code: string | null
+          quantity: number | null
+          reference: string | null
+          requested_at: string | null
+          review: boolean | null
+          reviewed_at: string | null
+          rows_count: number | null
+          stages: Json | null
+          unit_price: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       apply_stripe_payment_event: {
@@ -877,6 +1083,16 @@ export type Database = {
       generate_order_number: {
         Args: Record<PropertyKey, never>
         Returns: string
+      }
+      order_portal: {
+        Args: {
+          p_actor: string
+          p_admin: boolean
+          p_note?: string
+          p_order?: string
+          p_stage?: string
+        }
+        Returns: Json
       }
     }
     Enums: {

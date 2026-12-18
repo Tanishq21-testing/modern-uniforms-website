@@ -14,7 +14,7 @@ const Auth = () => {
   const { user, signIn, signUp, loading } = useAuth();
 
   if (user) {
-    return <Navigate to="/products" />;
+    return <Navigate to="/account" />;
   }
 
   const handleSignIn = async (e: React.FormEvent) => {
@@ -33,7 +33,7 @@ const Auth = () => {
         <CardHeader className="space-y-1">
           <CardTitle className="text-2xl font-bold text-center">Account Access</CardTitle>
           <CardDescription className="text-center">
-            Access your company's exclusive products
+            Manage your orders, designs and company products
           </CardDescription>
         </CardHeader>
         <Tabs defaultValue="signin">
@@ -78,15 +78,16 @@ const Auth = () => {
           </TabsContent>
           
           <TabsContent value="signup">
-            <CardContent className="pt-4">
-              <div className="space-y-2 text-center">
-                <p className="text-sm text-muted-foreground">
-                  Note: Sign-up is available by invitation only. 
-                  <br />
-                  Please contact your administrator if you don't have access.
-                </p>
-              </div>
-            </CardContent>
+            <form onSubmit={handleSignUp}>
+              <CardContent className="space-y-4 pt-4">
+                <Label htmlFor="join-email">Email</Label>
+                <Input id="join-email" type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} />
+                <Label htmlFor="join-password">Choose a password</Label>
+                <Input id="join-password" type="password" autoComplete="new-password" required value={password} onChange={e=>setPassword(e.target.value)} />
+                <p className="text-sm text-muted-foreground">Company products require separate access from your organization.</p>
+              </CardContent>
+              <CardFooter><Button className="w-full" disabled={loading}>Create account</Button></CardFooter>
+            </form>
           </TabsContent>
         </Tabs>
       </Card>
