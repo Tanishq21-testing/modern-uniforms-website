@@ -35,8 +35,13 @@ function stage(o:Order) {
   return last ? steps[last] : waiting(o) ? 'Awaiting design approval' : o.paid_at ? 'Ready for production' : 'Awaiting payment';
 }
 async function request<T>(body:Record<string,unknown>):Promise<T> {
-  const {data,error}=await supabase.functions.invoke('order-portal',{body});
-  if (error || !data || data.error) throw new Error(error?.context?.status===403 ?
+  let {data,error}=await supabase.functions.invoke('order-portal',{body});
+  if (error?.context?.status===401) {
+    const {error:refreshError}=await supabase.auth.refreshSession();
+    if (!refreshError) ({data,error}=await supabase.functions.invoke('order-portal',{body}));
+  }
+  if (error || !data || data.error) throw new Error(error?.context?.status===401 ?
+    'Your sign-in session could not be verified. Sign in again and retry.' : error?.context?.status===403 ?
     'Access denied. Check that you are signed in with the correct verified account.' :
     'Unable to load or update this record. Refresh to check its current status.');
   return data;

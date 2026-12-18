@@ -1,5 +1,6 @@
 import { z } from 'npm:zod@3.23.8';
 import { adminClient, corsHeaders, json } from '../_shared/payments/runtime.ts';
+import { portalAuthFailure } from './auth.ts';
 
 const schema = z.object({
   admin: z.boolean(),
@@ -16,7 +17,9 @@ Deno.serve(async req => {
   try {
     const db = adminClient();
     const { data: { user }, error: authError } = await db.auth.getUser(jwt);
-    if (authError || !user?.email_confirmed_at || user.is_anonymous) return json({ error: 'Verify your account' }, 403);
+    const authFailure = portalAuthFailure(authError, user);
+    if (authFailure) return json({ error: authFailure.error }, authFailure.status);
+    if (!user) return json({ error: 'Your sign-in session could not be verified. Refresh and try again.' }, 401);
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return json({ error: 'Invalid request' }, 400);
     const { admin, order, stage, note } = parsed.data;
