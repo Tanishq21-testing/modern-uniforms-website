@@ -82,7 +82,7 @@ select d.id,d.order_number,d.created_at,d.school_or_company_name as company,d.ph
   case when p.approval_source='operator' then p.approved_at end as reviewed_at,
   p.approved_at as requested_at,
   coalesce(j.stages,'{}'::jsonb) as stages,
- case when d.student_roster is not null then g.n end as paid_count
+ case when d.student_roster is not null then g.n end as paid_count, g.times as student_payments
 from public.design_orders d
 left join lateral (
   select t.*, (t.status='paid' and t.paid_at is not null and t.stripe_payment_intent_id is not null
@@ -96,7 +96,7 @@ left join lateral (
 left join lateral (
   select jsonb_object_agg(stage,created_at) stages from public.order_journal where order_id=d.id and stage is not null
 ) j on true
-left join lateral (select count(*) n,max(paid_at) last_paid from public.student_dues
+left join lateral (select count(*) n,max(paid_at) last_paid,jsonb_agg(paid_at) times from public.student_dues
  where order_id=d.id and paid_at is not null) g on true
 where not d.checkout_draft or p.verified;
 revoke all on public.portal_orders from public,anon,authenticated,service_role;

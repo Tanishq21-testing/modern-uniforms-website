@@ -196,18 +196,19 @@ Deno.test("The internal live test charges exactly AED 5.00 and is labelled in St
 
 Deno.test("Private receipt omits testing language and staff retain the no-production warning", () => {
   const test = { id: "test", order_number: "UC-INTERNAL-TEST-ABC234", contact_email: "owner@example.invalid" };
-  const session = { id: "cs_live_one", payment_intent: "pi_live_test", mode: "payment", payment_status: "paid", currency: "aed", amount_total: 500, livemode: true };
+  const session = { id: "cs_live_one", payment_intent: "pi_live_abc234", mode: "payment", payment_status: "paid", currency: "aed", amount_total: 500, livemode: true };
   const event = { type: "checkout.session.completed", livemode: true, data: { object: session } };
-  const charge = { payment_intent: "pi_live_test", captured: true, status: "succeeded", payment_method_details: { type: "card" },
+  const charge = { payment_intent: "pi_live_abc234", captured: true, status: "succeeded", payment_method_details: { type: "card" },
     amount_captured: 500, currency: "aed", amount_refunded: 0, created: 1797490822, livemode: true };
   const stored = { status: "paid", environment: "live", design_order_id: null, live_test_id: "test", stripe_session_id: "cs_live_one",
-    stripe_payment_intent_id: "pi_live_test", currency: "aed", amount_minor: 500 };
+    stripe_payment_intent_id: "pi_live_abc234", currency: "aed", amount_minor: 500 };
   type Proof = Parameters<typeof liveTestMessages>[1];
   const mail = liveTestMessages(test, { event, charge, payment: stored } as unknown as Proof);
   assertEquals(mail.customer?.to, ["owner@example.invalid"]);
   assertEquals(mail.customer?.subject, "Thank you for your payment!");
   assert(!/internal|test|production/i.test(mail.customer?.html ?? ""));
   assert(mail.customer?.html.includes("AED 5.00"));
+  assert(mail.customer?.html.includes("pi_live_abc234"));
   assertEquals(mail.team?.to, ["premparsram@gmail.com", "info@uniformconnectuae.com"]);
   assert(mail.team?.subject.startsWith("[INTERNAL TEST · DO NOT PRODUCE]") && mail.team.html.includes("Do not manufacture"));
   assert(mail.customer?.idempotencyKey !== mail.team?.idempotencyKey);

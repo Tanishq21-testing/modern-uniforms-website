@@ -13,7 +13,7 @@ import { liveSite } from '@/lib/testCheckout';
 type Person = { id:string; email:string; name?:string; company?:string; phone?:string; verified:boolean; created_at:string };
 type Due = {id:string;number:string;product:string;size:string;amount:number;paid?:string;test:boolean;stages:Partial<Record<Stage,string>>};
 type Order = {
-  paid_count?:number|null;
+  paid_count?:number|null; student_payments?:string[]|null;
   id:string; order_number:string; created_at:string; is_test:boolean; owner_id:string|null;
   product:string; product_code:string; company:string; email:string; phone:string; delivery_area:string;
   amount:number; quantity:number; unit_price:number; rows_count:number; has_pdf:boolean;
@@ -55,7 +55,9 @@ function Summary({orders,people}:{orders:Order[];people:Person[]}) {
   const today=dateKey(new Date().toISOString());
   const cutoff=period ? new Date(Date.parse(today)-(period-1)*86400000).toISOString().slice(0,10) : '';
   const placed=orders.filter(o=>dateKey(o.created_at)>=cutoff);
-  const paid=orders.filter(o=>o.paid_at && dateKey(o.paid_at)>=cutoff);
+  const paid=orders.flatMap(o=>o.paid_count!=null
+    ? (o.student_payments??[]).map(at=>({at,amount:o.unit_price}))
+    : o.paid_at ? [{at:o.paid_at,amount:o.amount}] : []).filter(p=>dateKey(p.at)>=cutoff);
   const series:Record<string,{day:string;Orders:number;Revenue:number}>={};
   const bucket=(s:string)=>{
     const day=dateKey(s).slice(0,period?10:7);
@@ -63,10 +65,10 @@ function Summary({orders,people}:{orders:Order[];people:Person[]}) {
   };
   if (period) for(let i=0;i<period;i++) bucket(new Date(Date.parse(cutoff)+i*86400000).toISOString());
   placed.forEach(o=>bucket(o.created_at).Orders++);
-  paid.forEach(o=>bucket(o.paid_at!).Revenue+=o.amount);
+  paid.forEach(o=>bucket(o.at).Revenue+=o.amount);
   const chart=Object.values(series).sort((a,b)=>a.day.localeCompare(b.day));
   const metrics = [
-    ['Verified revenue',money(spent(paid)),CircleDollarSign],
+    ['Verified revenue',money(paid.reduce((sum,p)=>sum+Math.round(p.amount*100),0)/100),CircleDollarSign],
     ['Orders',placed.length,Package],
     ['Awaiting approval',placed.filter(waiting).length,ClipboardList],
     ['Awaiting payment',placed.filter(o=>!o.paid_at&&!waiting(o)&&!o.stages.cancelled).length,Clock],
@@ -326,7 +328,7 @@ export default function Portal({admin=false}:{admin?:boolean}) {
           <div><p className="mb-2 text-xs font-bold uppercase tracking-widest text-brand-red">{admin?'Administration':'My account'} · UAE time</p>
             <h1 className="text-3xl font-bold tracking-tight">{detail?'Order details':menus.find(([key])=>key===section)?.[1]||'Dashboard'}</h1></div>
           <div className="flex items-center gap-3">
-            {!detail && section!=='schools' && (admin||sandbox||data.orders.some(o=>o.is_test)) &&
+            {!detail && section!=='schools' && (admin||sandbox||data.orders.some(o=>o.is_test)||data.dues?.some(d=>d.test)) &&
               <select className={selectClass} aria-label="Order environment" value={sandbox?'test':'real'} onChange={e=>setEnvironment(e.target.value==='test'?'test':'real')}>
                 <option value="real">Real orders</option><option value="test">Sandbox orders</option>
               </select>}
