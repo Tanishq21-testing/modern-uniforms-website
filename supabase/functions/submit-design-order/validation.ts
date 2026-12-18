@@ -20,7 +20,7 @@ export const PRODUCTS = {
   hoodie: { code: "H2001", name: "Heavyweight Pullover Hoodie", basePrice: 120 },
   varsity: { code: "R1043", name: "Faux Leather Letterman Jacket", basePrice: 175 },
   tshirt: { code: "T1001", name: "Premium Custom Crewneck T-Shirt", basePrice: 75 },
-  sweater: { code: "S2001", name: "Premium Crewneck Sweater", basePrice: 95 },
+  sweater: { code: "S2001", name: "Premium Crewneck Sweater", basePrice: 100 },
 } as const;
 export type ProductKey = keyof typeof PRODUCTS;
 

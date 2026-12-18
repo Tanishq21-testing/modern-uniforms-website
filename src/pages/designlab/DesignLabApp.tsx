@@ -192,7 +192,7 @@ const Icon=({name}:{name:'back'|'undo'|'redo'|'drop'|'shirt'|'plus'|'save'|'cart
  return <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 };
 const Logo=()=> <div className="brand"><span className="brand-mark"><i/><i/><i/></span><span><b>UniformConnect</b><small>CUSTOM UNIFORM STUDIO</small></span></div>;
-const BASE_PRICE:Record<Product,number>={hoodie:120,varsity:175,tshirt:75,sweater:95};
+const BASE_PRICE:Record<Product,number>={hoodie:120,varsity:175,tshirt:75,sweater:100};
 const artworkSurchargeFor=(count:number)=>Math.max(0,Math.ceil(count/2)-1)*15;
 const displayColor=(hex:string)=>COLORS.find(c=>c.hex.toLowerCase()===hex.toLowerCase())?.name??hex;
 

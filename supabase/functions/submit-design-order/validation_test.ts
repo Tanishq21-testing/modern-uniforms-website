@@ -35,7 +35,7 @@ const expectedProducts: { product: ProductKey; code: string; name: string; price
   { product: "hoodie", code: "H2001", name: "Heavyweight Pullover Hoodie", price: 120 },
   { product: "varsity", code: "R1043", name: "Faux Leather Letterman Jacket", price: 175 },
   { product: "tshirt", code: "T1001", name: "Premium Custom Crewneck T-Shirt", price: 75 },
-  { product: "sweater", code: "S2001", name: "Premium Crewneck Sweater", price: 95 },
+  { product: "sweater", code: "S2001", name: "Premium Crewneck Sweater", price: 100 },
 ];
 
 for (const { product, code, name, price } of expectedProducts) {
