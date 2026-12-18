@@ -22,6 +22,7 @@ const mockOrder = {
   is_test:true,company:'Test Studio',email:'tester@example.invalid',review:false,artwork:[],stages:{},
 };
 const portalNotes=[];
+let dues=[];
 
 try {
   await page.addInitScript(() => {
@@ -46,11 +47,15 @@ try {
       const cors = {...headers,'access-control-allow-headers': request.headers()['access-control-request-headers'] || 'authorization,apikey,content-type,x-client-info'};
       if (request.method() === 'OPTIONS') return route.fulfill({status:204,headers:cors});
       if (url.pathname.endsWith('/order-portal')) {
-        const {order,admin,stage,note}=request.postDataJSON();
+        const {order,admin,stage,note,student,id}=request.postDataJSON();
+        if(student==='pay') {
+          assert.equal(id,dues[0].id);
+          return route.fulfill({headers:cors,json:{url:checkout}});
+        }
         if (admin && stage) mockOrder.stages[stage]='2026-12-02T07:02:00Z';
         if (admin && note) portalNotes.push({body:note,at:mockOrder.created_at});
         return route.fulfill({headers:cors,json:order ? {...mockOrder,notes:admin?portalNotes:null} : {
-          admin:true,orders:[mockOrder],schools:[],people:[{id:'mock',email:mockOrder.email,verified:true,created_at:mockOrder.created_at}],
+          admin:true,dues,orders:[mockOrder],schools:[],people:[{id:'mock',email:mockOrder.email,verified:true,created_at:mockOrder.created_at}],
         }});
       }
       if (url.pathname.endsWith('/submit-design-order')) {
@@ -164,6 +169,18 @@ try {
   assert.equal(await page.getByText('Awaiting design approval').count(),0);
   assert.equal(await page.getByRole('button',{name:/mark quality check/i}).count(),0);
   console.log('Portal charts, environments, stage update, private notes and mobile customer timeline passed.');
+  dues=[{id:'a37a0c63-abe1-4398-b170-834b1b05fc27',number:'UC-SCHOOL',product:'Hoodie',size:'M',amount:12000,test:true,stages:{}}];
+  await page.goto(origin+'/account');
+  await page.getByLabel('Order environment').selectOption('test');
+  await page.getByText('1 × Hoodie · Size M').waitFor();
+  await page.getByRole('button',{name:/Pay AED 120 with Stripe/}).click();
+  await page.waitForURL(checkout);
+  dues[0].paid=mockOrder.paid_at;
+  await page.goto(origin+'/account');
+  await page.getByLabel('Order environment').selectOption('test');
+  await page.getByText(/AED 120 paid/).waitFor();
+  assert.equal(await page.getByRole('button',{name:/Pay AED/}).count(),0);
+  console.log('Individual student checkout and paid account view passed');
 } catch(error) {
   console.error((await page.locator('body').innerText()).slice(-700));
   throw error;

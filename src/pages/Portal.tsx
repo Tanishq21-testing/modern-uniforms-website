@@ -11,15 +11,17 @@ import { supabase } from '@/integrations/supabase/client';
 import { liveSite } from '@/lib/testCheckout';
 
 type Person = { id:string; email:string; name?:string; company?:string; phone?:string; verified:boolean; created_at:string };
+type Due = {id:string;number:string;product:string;size:string;amount:number;paid?:string;test:boolean;stages:Partial<Record<Stage,string>>};
 type Order = {
+  paid_count?:number|null; student_payments?:string[]|null;
   id:string; order_number:string; created_at:string; is_test:boolean; owner_id:string|null;
   product:string; product_code:string; company:string; email:string; phone:string; delivery_area:string;
   amount:number; quantity:number; unit_price:number; rows_count:number; has_pdf:boolean;
   review:boolean; payment:string; paid_at?:string; reviewed_at?:string; requested_at?:string;
   reference?:string; stages:Partial<Record<Stage,string>>;
 };
-type Data = { admin:boolean; orders:Order[]; people:Person[]; schools:{name:string;created_at:string}[] };
-type Detail = Order & { pdf?:string; csv?:string; artwork:(string|null)[]; design:unknown; notes?:{body:string;at:string}[] };
+type Data = { dues?:Due[]; admin:boolean; orders:Order[]; people:Person[]; schools:{name:string;created_at:string}[] };
+type Detail = Order & { roster?:{email:string;size:string;paid?:string;invited?:string;reference?:string}[]; pdf?:string; csv?:string; artwork:(string|null)[]; design:unknown; notes?:{body:string;at:string}[] };
 const steps = {approved:'Design approved',production:'In production',quality:'Quality check',dispatched:'Dispatched',delivered:'Delivered',cancelled:'Cancelled'};
 type Stage = keyof typeof steps;
 const flow:Stage[] = ['production','quality','dispatched','delivered'];
@@ -53,7 +55,9 @@ function Summary({orders,people}:{orders:Order[];people:Person[]}) {
   const today=dateKey(new Date().toISOString());
   const cutoff=period ? new Date(Date.parse(today)-(period-1)*86400000).toISOString().slice(0,10) : '';
   const placed=orders.filter(o=>dateKey(o.created_at)>=cutoff);
-  const paid=orders.filter(o=>o.paid_at && dateKey(o.paid_at)>=cutoff);
+  const paid=orders.flatMap(o=>o.paid_count!=null
+    ? (o.student_payments??[]).map(at=>({at,amount:o.unit_price}))
+    : o.paid_at ? [{at:o.paid_at,amount:o.amount}] : []).filter(p=>dateKey(p.at)>=cutoff);
   const series:Record<string,{day:string;Orders:number;Revenue:number}>={};
   const bucket=(s:string)=>{
     const day=dateKey(s).slice(0,period?10:7);
@@ -61,10 +65,10 @@ function Summary({orders,people}:{orders:Order[];people:Person[]}) {
   };
   if (period) for(let i=0;i<period;i++) bucket(new Date(Date.parse(cutoff)+i*86400000).toISOString());
   placed.forEach(o=>bucket(o.created_at).Orders++);
-  paid.forEach(o=>bucket(o.paid_at!).Revenue+=o.amount);
+  paid.forEach(o=>bucket(o.at).Revenue+=o.amount);
   const chart=Object.values(series).sort((a,b)=>a.day.localeCompare(b.day));
   const metrics = [
-    ['Verified revenue',money(spent(paid)),CircleDollarSign],
+    ['Verified revenue',money(paid.reduce((sum,p)=>sum+Math.round(p.amount*100),0)/100),CircleDollarSign],
     ['Orders',placed.length,Package],
     ['Awaiting approval',placed.filter(waiting).length,ClipboardList],
     ['Awaiting payment',placed.filter(o=>!o.paid_at&&!waiting(o)&&!o.stages.cancelled).length,Clock],
@@ -130,12 +134,12 @@ function Orders({orders,people,admin}:{orders:Order[];people:Person[];admin:bool
           <td className="p-4 whitespace-nowrap"><Link className={action} to={link(o)}>{o.order_number}</Link><div>{stamp(o.created_at)}</div></td>
           <td className="p-4">{names.get(o.owner_id)||o.company}<div>{o.email}</div><small>{o.company}</small></td>
           <td className="p-4">{o.quantity} × {o.product}</td><td className="p-4 whitespace-nowrap">{money(o.amount)}</td>
-          <td className="p-4 capitalize">{o.payment}</td><td className="p-4">{stage(o)}</td>
+          <td className="p-4 capitalize">{o.paid_count!=null?o.paid_count+'/'+o.quantity+' paid':o.payment}</td><td className="p-4">{stage(o)}</td>
         </tr>)}</tbody>
       </table></Card> : rows.map(o=><Card key={o.id} className="p-5">
         <div className="flex flex-wrap justify-between gap-3"><Link className={action} to={link(o)}>{o.order_number} ↗</Link><span>{stamp(o.created_at)}</span></div>
         <h2 className="mt-3 text-lg font-semibold">{o.quantity} × {o.product}</h2>
-        <p>{money(o.amount)} · Payment {o.payment} · {stage(o)}</p>
+        <p>{money(o.amount)} · Payment {o.paid_count!=null?o.paid_count+'/'+o.quantity+' paid':o.payment} · {stage(o)}</p>
         <Link className={action} to={link(o)}>View design &amp; tracking</Link>
         {o.has_pdf && <OrderPreview id={o.id}/>}
       </Card>)}
@@ -173,6 +177,53 @@ function Tracking({o}:{o:Order}) {
   </ol></Card>;
 }
 
+function StudentItem({due}:{due:Due}) {
+  const pay=useMutation({mutationFn:async()=>{
+    const {url}=await request<{url:string}>({student:'pay',id:due.id});
+    if(new URL(url).origin!=='https://checkout.stripe.com') throw Error('Unable to verify checkout');
+    window.location.assign(url);
+  }});
+  const current=[...flow].reverse().find(key=>due.stages[key]);
+  return <Card className="space-y-3 p-5">
+    <p className="text-sm text-slate-500">Group order · {due.number}</p>
+    <h2 className="text-lg font-semibold">1 × {due.product} · Size {due.size}</h2>
+    {due.paid ? <><p className="font-semibold text-emerald-700">{money(due.amount/100)} paid · {stamp(due.paid)}</p>
+      <p>{current ? steps[current]+' · '+stamp(due.stages[current]) : 'Production begins once all students have paid.'}</p></> :
+      <Button disabled={pay.isPending || due.test===liveSite} onClick={()=>pay.mutate()}>
+        {pay.isPending ? 'Opening Stripe…' : 'Pay '+money(due.amount/100)+' with Stripe'}</Button>}
+    {pay.error && <p role="alert">Refresh to check your payment. If you already paid, wait for Stripe confirmation.</p>}
+  </Card>;
+}
+
+function Collection({o,admin}:{o:Detail;admin:boolean}) {
+  const client=useQueryClient();
+  const [unpaid,setUnpaid]=useState(false);
+  const invite=useMutation({mutationFn:async()=>{
+    let more=true;
+    while(more){
+      more=(await request<{more:boolean}>({student:'invite',id:o.id})).more;
+      await client.invalidateQueries({queryKey:['portal']});
+    }
+  },onError:()=>client.invalidateQueries({queryKey:['portal']})});
+  const paid=o.paid_count??0;
+  const remaining=o.roster?.filter(r=>!r.invited&&!r.paid).length??0;
+  return <Card className="space-y-3 p-5">
+    <h2 className="font-semibold">Student payments · {paid} of {o.quantity} paid</h2>
+    <progress className="w-full accent-emerald-700" value={paid} max={o.quantity}/>
+    <p>{money(paid*o.unit_price)} received · {money((o.quantity-paid)*o.unit_price)} outstanding</p>
+    {admin && !o.stages.cancelled && o.stages.approved && remaining>0 && <Button disabled={invite.isPending || o.is_test===liveSite}
+      onClick={()=>{if(window.confirm('Send '+remaining+' payment invitations'+(o.is_test?' to the sandbox inbox':' to the listed students')+'?')) invite.mutate();}}>
+      {invite.isPending?'Sending…':'Send '+remaining+' invitations'}</Button>}
+    {invite.error && <p role="alert">Sending paused. Refresh and resume the remaining invitations.</p>}
+    <label className="block"><input type="checkbox" checked={unpaid} onChange={e=>setUnpaid(e.target.checked)}/> Show unpaid only</label>
+    <ul className="max-h-80 divide-y overflow-auto text-sm">{o.roster?.filter(r=>!unpaid||!r.paid).map(r=>
+      <li key={r.email} className="flex flex-wrap justify-between gap-2 py-3">
+        <span>{r.email} · {r.size}</span><span>{r.paid?'Paid · '+stamp(r.paid):r.invited?'Invited · '+stamp(r.invited):'Not invited'}</span>
+        {r.reference && <small>{r.reference}</small>}
+      </li>)}</ul>
+  </Card>;
+}
+
 function Management({o}:{o:Detail}) {
   const client=useQueryClient();
   const [note,write]=useState('');
@@ -181,19 +232,19 @@ function Management({o}:{o:Detail}) {
     onSuccess:async()=>{write('');await client.invalidateQueries({queryKey:['portal']});},
   });
   const closed=o.stages.delivered||o.stages.cancelled;
-  const next=waiting(o) ? (o.is_test ? undefined : 'approved') : flow.find(s=>!o.stages[s]);
+  const next=waiting(o) ? (o.is_test && o.paid_count==null ? undefined : 'approved') : flow.find(s=>!o.stages[s]);
   const active=['approved','pending'].includes(o.payment);
   return <Card className="space-y-4 p-5">
     <h2 className="font-semibold">{o.is_test?'Simulated tracking only · No fulfillment':'Manage fulfillment'}</h2>
     {!closed && <div className="flex flex-wrap gap-3">
-      {o.is_test !== liveSite && !active && !o.paid_at && <Button asChild><Link to={'/payments?design='+o.id}>Review &amp; approve payment</Link></Button>}
-      {next && (!o.is_test||o.paid_at) && <Button disabled={save.isPending} onClick={()=>save.mutate({stage:next})}>Mark {steps[next].toLowerCase()}</Button>}
-      {!active && <Button variant="outline" disabled={save.isPending} onClick={()=>{
+      {o.paid_count==null && o.is_test !== liveSite && !active && !o.paid_at && <Button asChild><Link to={'/payments?design='+o.id}>Review &amp; approve payment</Link></Button>}
+      {next && (next==='approved'||(!o.is_test && o.paid_count==null)||o.paid_at) && <Button disabled={save.isPending} onClick={()=>save.mutate({stage:next})}>Mark {steps[next].toLowerCase()}</Button>}
+      {!active && !(o.paid_count!=null && approval(o)) && <Button variant="outline" disabled={save.isPending} onClick={()=>{
         if(window.confirm('Cancel tracking for '+o.order_number+'? This does not refund a payment.')) save.mutate({stage:'cancelled'});
       }}>Cancel order</Button>}
     </div>}
     {!closed && active && <p>Payment session active. Wait for Stripe confirmation or expiry.</p>}
-    {!o.is_test && !o.paid_at && <p>No verified payment. Updating fulfillment does not confirm payment.</p>}
+    {!o.is_test && o.paid_count==null && !o.paid_at && <p>No verified payment. Updating fulfillment does not confirm payment.</p>}
     <h3 className="font-semibold">Private notes</h3>
     {o.notes?.map((n,i)=><div key={i} className="rounded bg-slate-50 p-3"><p className="whitespace-pre-wrap">{n.body}</p><small>{stamp(n.at)}</small></div>)}
     <textarea aria-label="Private admin note" placeholder="Only administrators can see this note" className="w-full rounded border p-3" maxLength={2000} value={note} onChange={e=>write(e.target.value)}/>
@@ -220,6 +271,7 @@ function OrderPage({id,admin,uid,people}:{id:string;admin:boolean;uid:string;peo
           <p>{stage(o)} · {o.rows_count ? o.rows_count+' customizations' : 'Standard design'}</p>
           {admin && <small>Order ID {o.id}</small>}
         </Card>
+        {o.roster && <Collection o={o} admin={admin}/>}
         <Card className="space-y-4 p-5">
           <h2 className="font-semibold">Design preview</h2>
           {o.pdf ? <>
@@ -251,6 +303,7 @@ export default function Portal({admin=false}:{admin?:boolean}) {
     [['orders','My Orders'],['profile','My Profile']];
   const data=query.data;
   const orders=(data?.orders||[]).filter(o=>o.is_test===sandbox);
+  const dues=(data?.dues||[]).filter(d=>d.test===sandbox);
   const people=(data?.people||[]).map(p=>{
     const recent=orders.find(o=>o.owner_id===p.id);
     return {...p,company:p.company||recent?.company,phone:p.phone||recent?.phone};
@@ -275,7 +328,7 @@ export default function Portal({admin=false}:{admin?:boolean}) {
           <div><p className="mb-2 text-xs font-bold uppercase tracking-widest text-brand-red">{admin?'Administration':'My account'} · UAE time</p>
             <h1 className="text-3xl font-bold tracking-tight">{detail?'Order details':menus.find(([key])=>key===section)?.[1]||'Dashboard'}</h1></div>
           <div className="flex items-center gap-3">
-            {!detail && section!=='schools' && (admin||sandbox||data.orders.some(o=>o.is_test)) &&
+            {!detail && section!=='schools' && (admin||sandbox||data.orders.some(o=>o.is_test)||data.dues?.some(d=>d.test)) &&
               <select className={selectClass} aria-label="Order environment" value={sandbox?'test':'real'} onChange={e=>setEnvironment(e.target.value==='test'?'test':'real')}>
                 <option value="real">Real orders</option><option value="test">Sandbox orders</option>
               </select>}
@@ -286,7 +339,10 @@ export default function Portal({admin=false}:{admin?:boolean}) {
         {sandbox&&!detail&&section!=='schools'&&<p className="rounded-lg bg-amber-100 p-3 text-sm">Sandbox · Simulated amounts only. No manufacturing or delivery.</p>}
         {detail ? <OrderPage key={user.id+id+admin} uid={user.id} id={id} admin={admin} people={people}/> :
           admin && section==='overview' ? <Summary orders={orders} people={people}/> :
-          section==='orders' ? <Orders key={String(sandbox)} orders={orders} people={people} admin={admin}/> :
+          section==='orders' ? <>
+            {!admin && dues.map(d=><StudentItem key={d.id} due={d}/>)}
+            {(admin||orders.length>0||!dues.length) && <Orders key={String(sandbox)} orders={orders} people={people} admin={admin}/>}
+          </> :
           section==='customers' && admin && !id ? <Customers people={people} orders={orders}/> :
           (section==='profile'&&!admin || section==='customers'&&admin) && person ? <>
             <Card className="space-y-2 p-5"><h2 className="text-xl font-bold">{person.name||person.email}</h2>
@@ -306,3 +362,4 @@ export default function Portal({admin=false}:{admin?:boolean}) {
     </div>
   </main>;
 }
+

@@ -41,7 +41,7 @@ export function livePaidMessages(order: PaidOrder, evidence: Evidence): { custom
 type LiveTest = { id: string; order_number: string; contact_email: string };
 
 /**
- * The same two messages for the owner's internal AED 5 live test, each plainly marked.
+ * The same two messages for the owner's internal AED 5 live test, with a neutral customer receipt and a clearly marked staff notice.
  * The payment proof is checked exactly as for a customer order; nothing here is a uniform order.
  */
 export function liveTestMessages(test: LiveTest, evidence: Evidence): { customer: EmailArgs | null; team: EmailArgs | null } {
@@ -53,13 +53,14 @@ export function liveTestMessages(test: LiveTest, evidence: Evidence): { customer
       product_name: "Internal payment test (no garments)", quantity: 1, total_amount: Number(payment.amount_minor) / 100 },
     { ...evidence, payment: { ...payment, design_order_id: test.id } },
   );
-  const banner = `<div style="background:#b91c1c;color:#fff;padding:14px 18px;font:bold 15px/1.4 Arial,sans-serif;text-align:center">INTERNAL TEST · ${escapeHtml(test.order_number)}<br><span style="font-weight:normal">This is a payment check, not a uniform order. No garments will be made or delivered. The letter below is what a paying customer receives.</span></div>`;
   return {
     customer: letter && {
       ...letter,
-      subject: `[INTERNAL TEST] ${letter.subject}`,
+      subject: "Thank you for your payment!",
       idempotencyKey: "live-test-paid-" + test.id,
-      html: letter.html.replace(/<body[^>]*>/, tag => tag + banner),
+      html: `<div style="font:16px Arial;color:#132137;border-top:5px solid #ef4343;padding:24px">
+        <b>UniformConnect</b><h1>Thank you for your payment!</h1>
+        <p>We received AED ${amount}.</p><p>Payment reference ${escapeHtml(payment.stripe_payment_intent_id)}</p></div>`,
     },
     team: {
       to: ADMIN_RECIPIENTS,
@@ -110,3 +111,4 @@ export async function sendLivePaidMail(admin: SupabaseClient, stripe: Stripe, ev
     await stamp("team_notified_at");
   }
 }
+

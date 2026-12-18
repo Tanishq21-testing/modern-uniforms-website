@@ -1,3 +1,4 @@
+import { studentWebhook } from './student.ts';
 import { flushTestMail } from '../_shared/orders/notifications.ts';
 import { sendLivePaidMail } from '../_shared/orders/liveMail.ts';
 import { adminClient, corsHeaders, json, stripeFor, verifyStripeEvent } from '../_shared/payments/runtime.ts';
@@ -18,6 +19,7 @@ Deno.serve(async req => {
   if (!SUPPORTED.has(event.type)) return json({ received: true });
   try {
     const session = event.data.object as unknown as SessionEvent;
+    if (session.metadata?.student_due) return await studentWebhook(event.type,event.id,mode==='live',session);
     const paymentId = session.metadata?.payment_id;
     if (!paymentId || !/^[0-9a-f-]{36}$/i.test(paymentId)) return json({ error: 'Payment reference required.' }, 400);
     const admin = adminClient();
@@ -48,3 +50,4 @@ Deno.serve(async req => {
     return json({ error: 'Payment confirmation is temporarily unavailable.' }, 500);
   }
 });
+

@@ -1,7 +1,7 @@
 name: Design Lab sandbox checks
 on:
   pull_request:
-    branches: [feature/design-lab-v2, codex/design-lab-sandbox-f800e4f]
+    branches: [codex/uniformconnect-portal-mvp, feature/design-lab-v2, codex/design-lab-sandbox-f800e4f]
     paths:
       - 'supabase/**'
       - 'src/pages/designlab/**'

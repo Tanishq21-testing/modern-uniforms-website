@@ -1,3 +1,4 @@
+import { roster } from "./roster.ts";
 // submit-design-order: the only public write path for Design Lab orders.
 // Order of work: validate -> store files -> save the order row -> send emails.
 // The order is saved before any email is attempted, so an email failure never loses an order.
@@ -67,7 +68,7 @@ const orderResponse = (row: OrderRow, duplicate: boolean, token: string | null =
 /** Sends whichever emails are still owed for this order and records the outcome on the row. */
 async function notify(admin: SupabaseClient, row: OrderRow, previous: NotificationStatus, payOnline = false): Promise<OrderRow> {
   const needAdmin = previous !== "customer_failed";
-  const needCustomer = previous !== "admin_failed";
+  const needCustomer = previous !== "admin_failed" && (!!row.csv_path || row.customization_row_count > 0);
   const errors: string[] = [];
   let adminFailed = false;
   let customerFailed = false;
@@ -87,8 +88,9 @@ async function notify(admin: SupabaseClient, row: OrderRow, previous: Notificati
   if (needCustomer) {
     const err = await sendEmail({
       to: [row.contact_email],
-      subject: `We received your UniformConnect order ${row.order_number}`,
-      html: `<h1>Thank you for your order</h1><p>We have received your Design Lab order. ${payOnline ? "Complete your secure online payment to confirm it. Production starts once your payment is received, and we will email you a payment confirmation." : "Our team will confirm artwork, sizing and delivery with you before any payment is taken."}</p>${summaryTable(row, false)}<p>Please quote <b>${escapeHtml(row.order_number)}</b> if you contact us.</p><p>UniformConnect</p>`,
+      idempotencyKey: "uc-ack-" + row.id,
+      subject: row.student_roster ? "Thank you for your order!" : `We received your UniformConnect order ${row.order_number}`,
+      html: `<h1>Thank you for your order</h1><p>We have received your Design Lab order. ${row.student_roster ? "After design approval, each student will receive a payment invitation. Every student must pay before production can begin. Follow progress in My Orders." : payOnline ? "Complete your secure online payment to confirm it. Production starts once your payment is received, and we will email you a payment confirmation." : "Our team will confirm artwork, sizing and delivery with you before any payment is taken."}</p>${summaryTable(row, false)}<p>Please quote <b>${escapeHtml(row.order_number)}</b> if you contact us.</p><p>UniformConnect</p>`,
     });
     if (err) {
       customerFailed = true;
@@ -211,6 +213,23 @@ Deno.serve(async (req) => {
       uploads.push({ path: csvPath, bytes: res.value.bytes, contentType: "text/csv; charset=utf-8" });
     }
 
+    const split = order.design_config.student_payments === true;
+    let students: ReturnType<typeof roster> | null = null;
+    if (split) {
+      if (!customerId || !csv || order.design_config.order_type !== 'customized' || order.design_config.pricing_version !== 2)
+        return invalid({csv:"Sign in and attach a customized order CSV."});
+      if (!sandbox && !liveReady()) return invalid({csv:"Student checkout is not open yet."});
+      try { students = roster(new TextDecoder().decode(csv.bytes), order.quantity); }
+      catch (err) { return invalid({csv:(err as Error).message}); }
+    }
+    const direct = !sandbox && !csv && order.design_config.order_type === 'standard' && customerId &&
+      wantsCheckout && order.total_amount * 100 <= 99999999 && liveReady();
+    if (!sandbox && order.design_config.pricing_version === 2 && !csv && !direct)
+      return invalid({pricing:"Online checkout is currently unavailable. Please contact UniformConnect."});
+    if (direct) {
+      try { routeTestOrder(order.design_config,0,form.getAll("artwork").length,order.quantity,order.total_amount); }
+      catch { return invalid({design_config:"Check your design and uploaded files."}); }
+    }
     // Every order must arrive with its production PDF; an order without one is never saved.
     const pdf = await fileBytes(form.get("pdf"));
     if (!pdf) return invalid({ pdf: "The production PDF is missing. Please try again." });
@@ -283,7 +302,11 @@ Deno.serve(async (req) => {
         return json({ message: 'Order unavailable.' }, 409);
       }
       if (!operator) {
-        const pay = await livePaymentToken(row);
+        const pay = row.student_roster ? null : await livePaymentToken(row);
+        if (row.checkout_draft || pay) {
+          if (!pay) return retryable("Checkout unavailable or already paid. Check My Orders before retrying.");
+          return orderResponse(row, duplicate, pay);
+        }
         return duplicate ? handleExisting(admin, row, pay) : orderResponse(await notify(admin, row, "pending", !!pay), false, pay);
       }
       if (!row.is_test || row.test_owner !== operator.user.id || row.test_fingerprint !== fingerprint ||
@@ -323,6 +346,7 @@ Deno.serve(async (req) => {
         .from("design_orders")
         .insert({
           id: orderId,
+          student_roster: students, checkout_draft: !!direct,
           customer_id: customerId,
           order_number: (sandbox ? "TEST-" : "") + generateOrderNumber(),
           status: sandbox ? (token ? "test_awaiting_payment" : "test_review") : "new",
@@ -373,3 +397,4 @@ Deno.serve(async (req) => {
     return retryable("Something went wrong. Please try again.");
   }
 });
+
